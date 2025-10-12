@@ -1,0 +1,54 @@
+{
+  "products": [
+    {
+      "id": "bolsas_5kg",
+      "name": "Bolsas 5 kg",
+      "enabled": true,
+      "tiers": [
+        [
+          1,
+          5,
+          25.0
+        ],
+        [
+          6,
+          24,
+          22.0
+        ],
+        [
+          25,
+          49,
+          20.0
+        ],
+        [
+          50,
+          99,
+          18.0
+        ]
+      ]
+    },
+    {
+      "id": "bolsones",
+      "name": "Bolsones",
+      "enabled": true,
+      "tiers": [
+        [
+          1,
+          1000000000,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "shipping": {
+    "flat_rate": 0.0,
+    "flat_until_km": 0.0,
+    "extra_per_km": 0.0,
+    "min_for_delivery": {
+      "bolsas_5kg": 0,
+      "bolsones": 0
+    }
+  },
+  "time_step_min": 15,
+  "version": 1
+}

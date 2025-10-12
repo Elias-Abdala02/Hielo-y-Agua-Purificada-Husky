@@ -1,0 +1,2 @@
+PyQt6>=6.5,<7
+pyobjc>=11.1 ; sys_platform == "darwin"

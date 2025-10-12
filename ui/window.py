@@ -1,0 +1,163 @@
+# ui/window.py
+from PyQt6.QtWidgets import (
+    QWidget,
+    QLabel,
+    QPushButton,
+    QHBoxLayout,
+    QVBoxLayout,
+    QFrame,
+    QToolButton,
+    QStackedWidget,
+    QButtonGroup,
+)
+from PyQt6.QtCore import Qt, QPropertyAnimation
+
+from core.pricing import refresh_config
+
+SIDEBAR_EXPANDED = 240
+ANIM_MS = 200
+
+# Importar implementaciones pequeñas desde módulos dedicados
+from .sections import LockableSection
+
+
+# ---------- Ventana principal ----------
+class Cotizador(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Cotizador • Hielo Husky")
+        self.setMinimumWidth(900)
+        self._build_ui()
+
+    def _build_ui(self):
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # ===== Sidebar (menú) =====
+        self.sidebar = QFrame()
+        self.sidebar.setStyleSheet("background:#f6f7f9;border-right:1px solid #e2e5ea;")
+        self.sidebar.setMinimumWidth(0)
+        self.sidebar.setMaximumWidth(0)
+        sb = QVBoxLayout(self.sidebar)
+        sb.setContentsMargins(16, 16, 16, 16)
+        sb.setSpacing(10)
+        sb.addWidget(QLabel("<b>Menú</b>"))
+
+        # Botón hamburguesa en la barra superior (se crea más abajo)
+        root.addWidget(self.sidebar)
+
+        # Menú: botones checkables que cambian la vista central
+        self.btn_group = QButtonGroup(self)
+        self.btn_group.setExclusive(True)
+
+        def add_menu_button(text: str, index: int, enabled: bool = True):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setEnabled(enabled)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(
+                """
+                QPushButton {
+                    padding:8px 10px; text-align:left; border-radius:10px;
+                }
+                QPushButton:checked {
+                    background:#e9eefb;
+                }
+            """
+            )
+            self.btn_group.addButton(b, index)
+            sb.addWidget(b)
+            return b
+
+        # Los índices corresponden a páginas del QStackedWidget
+        self.btn_menu_cot = add_menu_button("Cotizador", 0, True)
+        self.btn_menu_prec = add_menu_button("Precios 🔒", 1, True)
+
+        sb.addStretch(1)
+
+        # ===== Contenido principal =====
+        self.main = QWidget()
+        root.addWidget(self.main, 1)
+        mv = QVBoxLayout(self.main)
+        mv.setContentsMargins(16, 16, 16, 16)
+        mv.setSpacing(12)
+
+        # Topbar con hamburguesa + título
+        topbar = QHBoxLayout()
+        self.btn_toggle = QToolButton()
+        self.btn_toggle.setText("☰")
+        self.btn_toggle.setToolTip("Alternar barra lateral")
+        self.btn_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_toggle.clicked.connect(self._toggle_sidebar)
+        topbar.addWidget(self.btn_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        topbar.addWidget(QLabel("<h2 style='margin:0'>Hielo Husky — Cotizador</h2>"))
+        topbar.addStretch(1)
+        mv.addLayout(topbar)
+
+        # Stacked pages (sin tabs visibles)
+        self.stack = QStackedWidget()
+        mv.addWidget(self.stack, 1)
+
+        # Página 0: Cotizador (delegada a módulo)
+        from .cotizador_page import CotizadorPage
+
+        self.cotizador_page = CotizadorPage()
+        self.stack.addWidget(self.cotizador_page)
+
+        # Página 1: Precios (bloqueada con candado) — usar PricingEditor
+        from .pricing_editor import PricingEditor
+
+        precios_widget = PricingEditor()
+        precios_widget.saved.connect(self._on_pricing_saved)
+        precios_section = LockableSection("Precios", lambda layout: layout.addWidget(precios_widget))
+        wrap = QWidget()
+        wlay = QVBoxLayout(wrap)
+        wlay.setContentsMargins(0, 0, 0, 0)
+        wlay.addWidget(precios_section)
+        self.stack.addWidget(wrap)
+
+        # Conectar menú → stack
+        self.btn_group.idClicked.connect(self.stack.setCurrentIndex)
+        self.btn_menu_cot.setChecked(True)  # selección inicial
+
+        self._refresh()
+
+    # Helpers delegados: recargar productos (cotizador y pricing_editor usan esto)
+    def _reload_products_into_combo(self):
+        # delega a cotizador_page si existe
+        if hasattr(self, "cotizador_page"):
+            return self.cotizador_page.reload_products_into_combo()
+        return None
+
+    def _on_pricing_saved(self):
+        """Callback ejecutado cuando PricingEditor emite saved."""
+        refresh_config()
+        self._reload_products_into_combo()
+        self._refresh()
+
+    # La edición de precios ahora está en `ui.pricing_editor.PricingEditor`.
+
+    # ---- Utilidades UI ----
+    def _toggle_sidebar(self):
+        current = self.sidebar.maximumWidth()
+        target = SIDEBAR_EXPANDED if current == 0 else 0
+        anim = QPropertyAnimation(self.sidebar, b"maximumWidth", self)
+        anim.setDuration(ANIM_MS)
+        anim.setStartValue(current)
+        anim.setEndValue(target)
+        anim.start()
+        self._anim = anim  # evitar GC
+
+    # Delegación a CotizadorPage
+    def _show_copy_status(self, html: str):
+        return self.cotizador_page._show_copy_status(html)
+
+    def _refresh(self):
+        return self.cotizador_page._refresh()
+
+    def _copy_quote(self):
+        return self.cotizador_page._copy_quote()
+
+    def _limpiar(self):
+        return self.cotizador_page._limpiar()
