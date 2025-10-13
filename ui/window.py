@@ -19,6 +19,7 @@ ANIM_MS = 200
 
 # Importar implementaciones pequeñas desde módulos dedicados
 from .sections import LockableSection
+from .company_page import CompanyPage
 
 
 # ---------- Ventana principal ----------
@@ -73,6 +74,7 @@ class Cotizador(QWidget):
         # Los índices corresponden a páginas del QStackedWidget
         self.btn_menu_cot = add_menu_button("Cotizador", 0, True)
         self.btn_menu_prec = add_menu_button("Precios 🔒", 1, True)
+        self.btn_menu_company = add_menu_button("Empresa", 2, True)
 
         sb.addStretch(1)
 
@@ -117,6 +119,11 @@ class Cotizador(QWidget):
         wlay.addWidget(precios_section)
         self.stack.addWidget(wrap)
 
+        # Página 2: Datos de empresa
+        self.company_page = CompanyPage()
+        self.company_page.saved.connect(self._on_company_saved)
+        self.stack.addWidget(self.company_page)
+
         # Conectar menú → stack
         self.btn_group.idClicked.connect(self.stack.setCurrentIndex)
         self.btn_menu_cot.setChecked(True)  # selección inicial
@@ -150,14 +157,17 @@ class Cotizador(QWidget):
         self._anim = anim  # evitar GC
 
     # Delegación a CotizadorPage
-    def _show_copy_status(self, html: str):
-        return self.cotizador_page._show_copy_status(html)
+    def _show_status(self, html: str):
+        return self.cotizador_page._show_status(html)
 
     def _refresh(self):
         return self.cotizador_page._refresh()
 
-    def _copy_quote(self):
-        return self.cotizador_page._copy_quote()
+    def _generate_quote_pdf(self):
+        return self.cotizador_page._generate_quote_pdf()
 
     def _limpiar(self):
         return self.cotizador_page._limpiar()
+
+    def _on_company_saved(self):
+        self.cotizador_page.reload_company_info()

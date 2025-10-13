@@ -1,0 +1,20 @@
+{
+  "name": "Hielo Husky",
+  "address": "",
+  "phones": [
+    {
+      "label": "Principal",
+      "number": "",
+      "include": true
+    }
+  ],
+  "emails": [
+    {
+      "label": "Contacto",
+      "email": "",
+      "include": true
+    }
+  ],
+  "notes": "",
+  "custom_fields": []
+}
