@@ -43,7 +43,11 @@ class CompanyPage(QWidget):
         self.txt_notes.setPlaceholderText("Notas adicionales o leyendas para la cotización")
         self.txt_notes.setMaximumBlockCount(20)
         form.addRow("Nombre", self.txt_name)
+        self.lbl_address_hint = QLabel(
+            "<small style='color:#000'>Solo el texto dentro de corchetes [ ] aparecerá en la cotización.</small>"
+        )
         form.addRow("Dirección", self.txt_address)
+        form.addRow("", self.lbl_address_hint)
         form.addRow("Notas", self.txt_notes)
         layout.addLayout(form)
 
