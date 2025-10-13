@@ -14,6 +14,9 @@ from PyQt6.QtWidgets import (
     QTimeEdit,
     QHBoxLayout,
     QVBoxLayout,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
 )
 from PyQt6.QtCore import Qt, QDate, QTime, QTimer
 
@@ -25,6 +28,7 @@ from .widgets import make_output_row
 class CotizadorPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.items = {}
         self._build_ui()
 
     def _build_ui(self):
@@ -93,6 +97,45 @@ class CotizadorPage(QWidget):
         grid.addWidget(self.cantidad, row, 3)
         row += 1
 
+        items_actions = QHBoxLayout()
+        self.btn_add_item = QPushButton("Agregar al pedido")
+        self.btn_add_item.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_add_item.clicked.connect(self._add_current_item)
+        items_actions.addWidget(self.btn_add_item)
+        self.btn_remove_item = QPushButton("Quitar seleccionado")
+        self.btn_remove_item.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_remove_item.setEnabled(False)
+        self.btn_remove_item.clicked.connect(self._remove_selected_item)
+        items_actions.addWidget(self.btn_remove_item)
+        items_actions.addStretch(1)
+        grid.addLayout(items_actions, row, 0, 1, 4)
+        row += 1
+
+        self.tbl_items = QTableWidget(0, 4)
+        self.tbl_items.setHorizontalHeaderLabels(
+            ["Producto", "Cantidad", "Precio unitario ($)", "Subtotal ($)"]
+        )
+        self.tbl_items.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch
+        )
+        self.tbl_items.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.tbl_items.horizontalHeader().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.tbl_items.horizontalHeader().setSectionResizeMode(
+            3, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.tbl_items.verticalHeader().setVisible(False)
+        self.tbl_items.setAlternatingRowColors(True)
+        self.tbl_items.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.tbl_items.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.tbl_items.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tbl_items.itemSelectionChanged.connect(self._update_remove_button)
+        grid.addWidget(self.tbl_items, row, 0, 1, 4)
+        row += 1
+
         grid.addWidget(QLabel("Distancia (km)"), row, 0)
         self.km = QDoubleSpinBox()
         self.km.setRange(0.0, 10000.0)
@@ -146,6 +189,12 @@ class CotizadorPage(QWidget):
         self.producto.addItems(names or ["(Sin productos)"])
         if current in names:
             self.producto.setCurrentText(current)
+        valid_names = set(names)
+        self.items = {prod: qty for prod, qty in self.items.items() if prod in valid_names}
+        if hasattr(self, "tbl_items"):
+            self._rebuild_items_table()
+        if hasattr(self, "out_subtotal"):
+            self._refresh()
 
     def _toggle_sidebar(self):
         # kept in window; placeholder if needed
@@ -186,6 +235,79 @@ class CotizadorPage(QWidget):
             new_total = snapped
         self._last_minutes = new_total
 
+    def _compute_order_details(self):
+        details = []
+        subtotal = 0.0
+        can_ship = bool(self.items)
+        for prod, qty in self.items.items():
+            unit = precio_unitario(prod, qty)
+            line_total = unit * qty
+            details.append((prod, qty, unit, line_total))
+            subtotal += line_total
+            if not elegible_envio(prod, qty):
+                can_ship = False
+        if not self.items:
+            can_ship = False
+        return details, subtotal, can_ship
+
+    def _rebuild_items_table(self):
+        if not hasattr(self, "tbl_items"):
+            return
+        details, _, _ = self._compute_order_details()
+        self.tbl_items.setRowCount(0)
+        for row, (prod, qty, unit, line_total) in enumerate(details):
+            self.tbl_items.insertRow(row)
+
+            item_prod = QTableWidgetItem(prod)
+            item_prod.setData(Qt.ItemDataRole.UserRole, prod)
+            self.tbl_items.setItem(row, 0, item_prod)
+
+            item_qty = QTableWidgetItem(str(qty))
+            item_qty.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.tbl_items.setItem(row, 1, item_qty)
+
+            item_unit = QTableWidgetItem(f"{unit:,.2f}")
+            item_unit.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.tbl_items.setItem(row, 2, item_unit)
+
+            item_total = QTableWidgetItem(f"{line_total:,.2f}")
+            item_total.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.tbl_items.setItem(row, 3, item_total)
+        self._update_remove_button()
+
+    def _update_remove_button(self):
+        if not hasattr(self, "btn_remove_item"):
+            return
+        selection = self.tbl_items.selectionModel() if hasattr(self, "tbl_items") else None
+        has_selection = bool(selection and selection.hasSelection())
+        self.btn_remove_item.setEnabled(has_selection)
+
+    def _add_current_item(self):
+        prod = self.producto.currentText()
+        if not prod or prod == "(Sin productos)":
+            return
+        qty = int(self.cantidad.value())
+        if qty <= 0:
+            return
+        self.items[prod] = qty
+        self._rebuild_items_table()
+        self._refresh()
+
+    def _remove_selected_item(self):
+        if not hasattr(self, "tbl_items"):
+            return
+        row = self.tbl_items.currentRow()
+        if row < 0:
+            return
+        prod_item = self.tbl_items.item(row, 0)
+        if not prod_item:
+            return
+        prod = prod_item.data(Qt.ItemDataRole.UserRole) or prod_item.text()
+        if prod in self.items:
+            del self.items[prod]
+        self._rebuild_items_table()
+        self._refresh()
+
     def _limpiar(self):
         self.cliente.clear()
         self.fecha_entrega.setDate(QDate.currentDate())
@@ -197,15 +319,18 @@ class CotizadorPage(QWidget):
         self.cantidad.setValue(10)
         self.km.setValue(0.0)
         self.chk_envio.setChecked(False)
+        self.items.clear()
+        self._rebuild_items_table()
         self._refresh()
         self._show_copy_status("")
 
     def _copy_quote(self):
-        prod = self.producto.currentText()
-        qty = int(self.cantidad.value())
+        details, subtotal, _ = self._compute_order_details()
+        if not details:
+            self._show_copy_status("<small style='color:#c00'>Agrega al menos un producto.</small>")
+            return
+
         dist = float(self.km.value())
-        p_unit = precio_unitario(prod, qty)
-        subtotal = p_unit * qty
         envio_ok = self.chk_envio.isChecked()
         envio_cost = costo_envio(dist) if envio_ok else 0.0
         total = subtotal + envio_cost
@@ -222,12 +347,13 @@ class CotizadorPage(QWidget):
         lines.append(f"Entrega: {fecha} {hora}")
         if direccion:
             lines.append(("Dirección/Link: " if url else "Dirección: ") + direccion)
+        lines.append("")
+        lines.append("Productos:")
+        for prod, qty, unit, line_total in details:
+            lines.append(f" - {prod}: {qty} x ${unit:,.2f} = ${line_total:,.2f}")
         lines += [
             "",
-            f"Producto: {prod}",
-            f"Cantidad: {qty}",
             f"Distancia: {dist:.2f} km",
-            f"Precio unitario: ${p_unit:,.2f}",
             f"Subtotal: ${subtotal:,.2f}",
             f"Envío: ${envio_cost:,.2f}" if envio_ok else "Envío: N/A",
             f"TOTAL: ${total:,.2f}",
@@ -245,16 +371,20 @@ class CotizadorPage(QWidget):
     def _refresh(self):
         prod = self.producto.currentText()
         qty = int(self.cantidad.value())
-        dist = float(self.km.value())
-        p_unit = precio_unitario(prod, qty)
-        subtotal = p_unit * qty
-        elig = elegible_envio(prod, qty)
-        self.chk_envio.setEnabled(elig)
-        if not elig:
-            self.chk_envio.setChecked(False)
-        envio = costo_envio(dist) if self.chk_envio.isChecked() else 0.0
-        total = subtotal + envio
+        p_unit = precio_unitario(prod, qty) if prod else 0.0
         self.out_unitario.setText(f"{p_unit:,.2f}")
+
+        details, subtotal, can_ship = self._compute_order_details()
+        if can_ship:
+            self.chk_envio.setEnabled(True)
+        else:
+            self.chk_envio.setChecked(False)
+            self.chk_envio.setEnabled(False)
+        dist = float(self.km.value())
+        envio = costo_envio(dist) if self.chk_envio.isChecked() and can_ship else 0.0
+        total = subtotal + envio
         self.out_subtotal.setText(f"{subtotal:,.2f}")
         self.out_envio.setText(f"{envio:,.2f}")
         self.out_total.setText(f"{total:,.2f}")
+        if hasattr(self, "btn_copy"):
+            self.btn_copy.setEnabled(bool(details))
