@@ -1,0 +1,127 @@
+{
+  "quotes": [
+    {
+      "id": "COT-20251014-0208",
+      "created_at": "2025-10-14T02:08:14.228574",
+      "client": "Silvia",
+      "delivery_date": "2025-10-16",
+      "delivery_time": "02:30",
+      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "address": "",
+      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "distance_km": 7.0,
+      "shipping_enabled": true,
+      "shipping_cost": 60.0,
+      "subtotal": 220.0,
+      "total": 280.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/Silvia_20251016.pdf",
+      "sales": [
+        "VEN-20251014-021130"
+      ]
+    }
+  ],
+  "sales": [
+    {
+      "id": "VEN-20251014-021130",
+      "created_at": "2025-10-14T02:11:30.314128",
+      "quote_id": "COT-20251014-0208",
+      "client": "Silvia",
+      "delivery_date": "2025-10-16",
+      "delivery_time": "02:30",
+      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "address": "",
+      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "distance_km": 7.0,
+      "shipping_enabled": true,
+      "shipping_cost": 60.0,
+      "subtotal": 220.0,
+      "total": 280.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Silvia_20251016.pdf",
+      "emission": "14/10/2025 02:11:30"
+    }
+  ],
+  "clients": [
+    {
+      "nombre": "Silvia",
+      "razon_social": "",
+      "alias": "Silvia",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "Los Heroes",
+      "link": "https://maps.app.goo.gl/H8wABPddtEkXNrMe7",
+      "indicaciones": "Casa de la esquina.",
+      "telefono": "9994117132",
+      "telefono_sec": "",
+      "contacto": "Silvia",
+      "medio": "WhatsApp",
+      "tiene_nevera": false,
+      "capacidad_nevera": "",
+      "permitido_favor": false,
+      "precio_factor": 0.4999999999999996,
+      "id": "CLI-20251014-023112",
+      "created_at": "2025-10-14T02:31:12.659621",
+      "updated_at": "2025-10-14T02:31:12.659621"
+    },
+    {
+      "nombre": "Santiago",
+      "razon_social": "Cuauhtemoc",
+      "alias": "Santiago",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "Miraflores",
+      "link": "https://maps.app.goo.gl/nYTWN3ZEQ8kXBH4e8",
+      "indicaciones": "Fabrica de la esquina, acceder por la calle 61c",
+      "telefono": "9996415912",
+      "telefono_sec": "",
+      "contacto": "",
+      "medio": "WhatsApp",
+      "tiene_nevera": true,
+      "capacidad_nevera": "100",
+      "permitido_favor": true,
+      "precio_factor": 1.2,
+      "id": "CLI-20251014-023357",
+      "created_at": "2025-10-14T02:33:57.058754",
+      "updated_at": "2025-10-14T02:33:57.058754"
+    },
+    {
+      "nombre": "Elias",
+      "razon_social": "",
+      "alias": "Elias",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "",
+      "link": "",
+      "indicaciones": "",
+      "telefono": "9996415912",
+      "telefono_sec": "",
+      "contacto": "",
+      "medio": "WhatsApp",
+      "tiene_nevera": false,
+      "capacidad_nevera": "",
+      "permitido_favor": true,
+      "precio_factor": 1.0,
+      "id": "CLI-20251014-023430",
+      "created_at": "2025-10-14T02:34:30.907241",
+      "updated_at": "2025-10-14T02:34:30.907241"
+    }
+  ]
+}

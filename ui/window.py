@@ -20,6 +20,8 @@ ANIM_MS = 200
 # Importar implementaciones pequeñas desde módulos dedicados
 from .sections import LockableSection
 from .company_page import CompanyPage
+from .sales_page import SalesPage
+from .clients_page import ClientsPage
 
 
 # ---------- Ventana principal ----------
@@ -73,8 +75,10 @@ class Cotizador(QWidget):
 
         # Los índices corresponden a páginas del QStackedWidget
         self.btn_menu_cot = add_menu_button("Cotizador", 0, True)
-        self.btn_menu_prec = add_menu_button("Precios 🔒", 1, True)
-        self.btn_menu_company = add_menu_button("Empresa", 2, True)
+        self.btn_menu_sales = add_menu_button("Ventas", 1, True)
+        self.btn_menu_clients = add_menu_button("Clientes", 2, True)
+        self.btn_menu_prec = add_menu_button("Precios 🔒", 3, True)
+        self.btn_menu_company = add_menu_button("Empresa", 4, True)
 
         sb.addStretch(1)
 
@@ -105,9 +109,20 @@ class Cotizador(QWidget):
         from .cotizador_page import CotizadorPage
 
         self.cotizador_page = CotizadorPage()
+        self.cotizador_page.quote_saved.connect(self._on_quote_saved)
         self.stack.addWidget(self.cotizador_page)
 
-        # Página 1: Precios (bloqueada con candado) — usar PricingEditor
+        # Página 1: Ventas
+        self.sales_page = SalesPage()
+        self.sales_page.sale_saved.connect(self._on_sale_saved)
+        self.stack.addWidget(self.sales_page)
+
+        # Página 2: Clientes
+        self.clients_page = ClientsPage()
+        self.clients_page.client_saved.connect(self._on_client_saved)
+        self.stack.addWidget(self.clients_page)
+
+        # Página 3: Precios (bloqueada con candado) — usar PricingEditor
         from .pricing_editor import PricingEditor
 
         precios_widget = PricingEditor()
@@ -119,7 +134,7 @@ class Cotizador(QWidget):
         wlay.addWidget(precios_section)
         self.stack.addWidget(wrap)
 
-        # Página 2: Datos de empresa
+        # Página 4: Datos de empresa
         self.company_page = CompanyPage()
         self.company_page.saved.connect(self._on_company_saved)
         self.stack.addWidget(self.company_page)
@@ -132,16 +147,19 @@ class Cotizador(QWidget):
 
     # Helpers delegados: recargar productos (cotizador y pricing_editor usan esto)
     def _reload_products_into_combo(self):
-        # delega a cotizador_page si existe
         if hasattr(self, "cotizador_page"):
-            return self.cotizador_page.reload_products_into_combo()
-        return None
+            self.cotizador_page.reload_products_into_combo()
+        if hasattr(self, "sales_page"):
+            self.sales_page.reload_products_into_combo()
 
     def _on_pricing_saved(self):
         """Callback ejecutado cuando PricingEditor emite saved."""
         refresh_config()
         self._reload_products_into_combo()
-        self._refresh()
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page._refresh()
+        if hasattr(self, "sales_page"):
+            self.sales_page._refresh()
 
     # La edición de precios ahora está en `ui.pricing_editor.PricingEditor`.
 
@@ -171,3 +189,22 @@ class Cotizador(QWidget):
 
     def _on_company_saved(self):
         self.cotizador_page.reload_company_info()
+        if hasattr(self, "sales_page"):
+            self.sales_page.reload_company_info()
+
+    def _on_quote_saved(self, quote: dict):
+        if hasattr(self, "sales_page"):
+            self.sales_page.on_quote_saved(quote)
+
+    def _on_sale_saved(self, sale: dict):
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page._load_quotes_list(select_id=sale.get("quote_id"))
+        if hasattr(self, "sales_page"):
+            self.sales_page.refresh_clients(select_id=sale.get("client_id"))
+
+    def _on_client_saved(self, client: dict):
+        client_id = client.get("id")
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page.refresh_clients(select_id=client_id)
+        if hasattr(self, "sales_page"):
+            self.sales_page.refresh_clients(select_id=client_id)
