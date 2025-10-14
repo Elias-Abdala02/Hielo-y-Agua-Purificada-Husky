@@ -1,7 +1,4 @@
-import base64
-import html
 import io
-import os
 import re
 from datetime import datetime
 
@@ -31,13 +28,12 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QMessageBox,
 )
-from PyQt6.QtCore import Qt, QDate, QTime, QTimer, QMarginsF
-from PyQt6.QtGui import QTextDocument, QPageLayout
-from PyQt6.QtPrintSupport import QPrinter
+from PyQt6.QtCore import Qt, QDate, QTime, QTimer
 
 from core.pricing import precio_unitario, elegible_envio, costo_envio, TIME_STEP_MIN, get_products
 from core.utils import detectar_url
 from core.company import load_company
+from core.pdf import render_quote_pdf
 from .widgets import make_output_row
 
 
@@ -354,7 +350,7 @@ class CotizadorPage(QWidget):
                 part.strip() for part in match.splitlines() if part.strip()
             )
             if cleaned:
-                lines.append(html.escape(cleaned))
+                lines.append(cleaned)
         return lines
 
     def _generate_quote_pdf(self):
@@ -371,7 +367,7 @@ class CotizadorPage(QWidget):
             self,
             "Guardar cotización",
             default_path,
-            "PDF (*.pdf)"
+            "PDF (*.pdf)",
         )
         if not file_path:
             self._show_status("<small style='color:#666'>Guardado cancelado.</small>")
@@ -394,353 +390,106 @@ class CotizadorPage(QWidget):
         fecha_generada = now.strftime("%d/%m/%Y %H:%M")
         quote_number = now.strftime("COT-%Y%m%d-%H%M")
 
-        company = self.company or {}
-        company_lines = []
-        company_name = html.escape(company.get("name", "")) if company.get("name") else ""
-        if company_name:
-            company_lines.append(f"<div class='company-name'>{company_name}</div>")
+        company_cfg = self.company or {}
+        company_payload = {
+            "name": (company_cfg.get("name") or "").strip(),
+            "address_lines": self._extract_address_lines(company_cfg.get("address", "")),
+            "phones": [],
+            "emails": [],
+            "custom_fields": [],
+            "notes": (company_cfg.get("notes") or "").strip(),
+        }
 
-        address_lines = self._extract_address_lines(company.get("address", ""))
-        if address_lines:
-            company_lines.append(
-                "<div class='company-line'>" + "<br>".join(address_lines) + "</div>"
-            )
-
-        phone_lines = []
-        for phone in company.get("phones", []):
+        for phone in company_cfg.get("phones", []):
             if not phone.get("include"):
                 continue
-            number = phone.get("number", "").strip()
+            number = (phone.get("number") or "").strip()
             if not number:
                 continue
-            label = phone.get("label", "").strip()
-            text = html.escape(number)
-            if label:
-                text = f"<strong>{html.escape(label)}:</strong> {text}"
-            phone_lines.append(text)
-        if phone_lines:
-            company_lines.append(
-                f"<div class='company-line'><strong>Teléfono(s):</strong> {' | '.join(phone_lines)}</div>"
-            )
+            label = (phone.get("label") or "").strip()
+            entry = f"{label}: {number}" if label else number
+            company_payload["phones"].append(entry)
 
-        email_lines = []
-        for email in company.get("emails", []):
+        for email in company_cfg.get("emails", []):
             if not email.get("include"):
                 continue
-            addr = email.get("email", "").strip()
+            addr = (email.get("email") or "").strip()
             if not addr:
                 continue
-            label = email.get("label", "").strip()
-            text = html.escape(addr)
-            if label:
-                text = f"<strong>{html.escape(label)}:</strong> {text}"
-            email_lines.append(text)
-        if email_lines:
-            company_lines.append(
-                f"<div class='company-line'><strong>Email(s):</strong> {' | '.join(email_lines)}</div>"
-            )
+            label = (email.get("label") or "").strip()
+            entry = f"{label}: {addr}" if label else addr
+            company_payload["emails"].append(entry)
 
-        for field in company.get("custom_fields", []):
+        for field in company_cfg.get("custom_fields", []):
             if not field.get("include"):
                 continue
-            label = field.get("label", "").strip()
-            value = field.get("value", "").strip()
+            label = (field.get("label") or "").strip()
+            value = (field.get("value") or "").strip()
             if not (label or value):
                 continue
-            label_html = html.escape(label) if label else "Dato"
-            value_html = html.escape(value)
-            company_lines.append(
-                f"<div class='company-line'><strong>{label_html}:</strong> {value_html}</div>"
-            )
+            company_payload["custom_fields"].append((label, value))
 
-        if company.get("notes"):
-            company_lines.append(
-                f"<div class='company-notes'>{html.escape(company['notes'])}</div>"
-            )
-
-        company_block = (
-            "".join(company_lines)
-            if company_lines
-            else "<div class='company-name'>Cotización</div>"
-        )
-
-        cliente_display = html.escape(cliente) if cliente else "Consumidor final"
+        cliente_display = cliente if cliente else "Consumidor final"
         meta_rows = [
-            ("Cotización #", html.escape(quote_number)),
-            ("Fecha de emisión", html.escape(fecha_generada)),
+            ("Cotización #", quote_number),
+            ("Fecha de emisión", fecha_generada),
             ("Cliente", cliente_display),
-            ("Entrega", html.escape(f"{fecha} {hora}")),
+            ("Entrega", f"{fecha} {hora}"),
         ]
 
-        qr_block = ""
-        qr_generated = False
+        location_lines: list[str] = []
+        if direccion_text:
+            location_lines.append(direccion_text)
+        if url:
+            location_lines.append("Escanear el código QR")
+        if location_lines:
+            meta_rows.append(("Ubicación", "\n".join(location_lines)))
+        if dist > 0:
+            meta_rows.append(("Distancia", f"{dist:.2f} km"))
+
+        items_payload = [
+            {
+                "product": prod,
+                "quantity": qty,
+                "unit_price": unit,
+                "line_total": line_total,
+            }
+            for prod, qty, unit, line_total in details
+        ]
+
+        totals_payload = {
+            "subtotal": subtotal,
+            "shipping": envio_cost if envio_ok else None,
+            "total": total,
+        }
+
+        qr_png = None
+        qr_hint = None
         if url and qrcode is not None:
             try:
-                qr = qrcode.QRCode(version=1, box_size=6, border=2)
+                qr = qrcode.QRCode(version=2, box_size=6, border=2)
                 qr.add_data(url)
                 qr.make(fit=True)
                 img = qr.make_image(fill_color="black", back_color="white")
                 buffer = io.BytesIO()
                 img.save(buffer, format="PNG")
-                encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-                qr_block = f"""
-                    <div class='qr-block'>
-                        <div class='qr-caption'>Ubicación</div>
-                        <img src='data:image/png;base64,{encoded}' alt='QR Ubicación' />
-                    </div>
-                """
-                qr_generated = True
+                qr_png = buffer.getvalue()
+                qr_hint = "\n".join(location_lines) if location_lines else None
             except Exception:
-                qr_block = ""
-        elif url:
-            qr_block = ""
-
-        location_value = ""
-        if direccion:
-            if url and qr_generated:
-                if direccion_text:
-                    location_value = (
-                        f"{html.escape(direccion_text)}<br>"
-                        "<span class='hint'>Escanear código QR</span>"
-                    )
-                else:
-                    location_value = "<span class='hint'>Escanear código QR</span>"
-            elif url and not qr_generated:
-                location_value = ""
-            elif not url:
-                location_value = html.escape(direccion)
-        if location_value:
-            meta_rows.append(("Ubicación", location_value))
-
-        if dist > 0:
-            meta_rows.append(("Distancia", f"{dist:.2f} km"))
-
-        meta_html = "".join(
-            f"<tr><th>{html.escape(label)}</th><td>{value}</td></tr>"
-            for label, value in meta_rows
-            if value
-        )
-
-        rows_html = "".join(
-            f"<tr>"
-            f"<td>{html.escape(prod)}</td>"
-            f"<td class='num'>{qty}</td>"
-            f"<td class='num'>$ {unit:,.2f}</td>"
-            f"<td class='num'>$ {line_total:,.2f}</td>"
-            f"</tr>"
-            for prod, qty, unit, line_total in details
-        )
-
-        envio_display = f"$ {envio_cost:,.2f}" if envio_ok else "N/A"
-
-        logo_data_uri = ""
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "Logo.svg")
-        if os.path.exists(logo_path):
-            try:
-                with open(logo_path, "rb") as logo_file:
-                    encoded_logo = base64.b64encode(logo_file.read()).decode("ascii")
-                logo_data_uri = f"data:image/svg+xml;base64,{encoded_logo}"
-            except Exception:
-                logo_data_uri = ""
-
-        logo_block = (
-            f"<div class='logo'><img src='{logo_data_uri}' alt='Logo' /></div>"
-            if logo_data_uri
-            else "<div class='logo'></div>"
-        )
-
-        html_doc = f"""
-        <html>
-        <head>
-            <meta charset="utf-8" />
-            <style>
-                body {{
-                    font-family: 'Helvetica Neue', 'Segoe UI', sans-serif;
-                    font-size: 11pt;
-                    color: #000;
-                    line-height: 1.4;
-                    margin: 0;
-                    padding: 0;
-                    background: #ffffff;
-                }}
-                .header {{
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: flex-start;
-                    gap: 18px;
-                    border-bottom: 1px solid #000;
-                    padding-bottom: 12px;
-                    margin-bottom: 18px;
-                }}
-                .company {{
-                    flex: 1;
-                }}
-                .company-name {{
-                    font-size: 20pt;
-                    font-weight: 700;
-                    margin-bottom: 6px;
-                    line-height: 1.15;
-                }}
-                .company-line {{
-                    margin: 2px 0;
-                    line-height: 1.2;
-                }}
-                .company-notes {{
-                    margin-top: 8px;
-                    font-size: 10pt;
-                    line-height: 1.2;
-                }}
-                .quote-info {{
-                    min-width: 220px;
-                }}
-                .quote-info table {{
-                    width: 100%;
-                    border-collapse: collapse;
-                }}
-                .quote-info th {{
-                    text-align: left;
-                    font-weight: 600;
-                    padding: 4px 8px 4px 0;
-                }}
-                .quote-info td {{
-                    text-align: left;
-                    padding: 4px 0 4px 8px;
-                }}
-                .logo {{
-                    min-width: 120px;
-                    display: flex;
-                    justify-content: flex-end;
-                }}
-                .logo img {{
-                    max-width: 120px;
-                    max-height: 70px;
-                }}
-                .section-title {{
-                    font-size: 14pt;
-                    margin: 0 0 10px;
-                }}
-                table.items {{
-                    width: 100%;
-                    border-collapse: collapse;
-                }}
-                table.items thead th {{
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
-                    font-size: 9pt;
-                    padding: 8px 6px;
-                    border-bottom: 1px solid #000;
-                }}
-                table.items tbody td {{
-                    padding: 8px 6px;
-                }}
-                table.items tbody tr:last-child td {{
-                    border-bottom: 1px solid #000;
-                }}
-                .num {{
-                    text-align: right;
-                }}
-                .summary {{
-                    margin-top: 18px;
-                    display: flex;
-                    justify-content: flex-end;
-                }}
-                .summary table {{
-                    border-collapse: collapse;
-                    min-width: 260px;
-                }}
-                .summary tr th, .summary tr td {{
-                    padding: 4px 10px;
-                }}
-                .summary tr th {{
-                    text-align: left;
-                }}
-                .summary tr td {{
-                    text-align: right;
-                }}
-                .summary tr.total-row {{
-                    border-top: 1px solid #000;
-                    font-size: 12pt;
-                    font-weight: 600;
-                }}
-                .hint {{
-                    font-size: 9pt;
-                }}
-                .qr-block {{
-                    margin-top: 20px;
-                    text-align: center;
-                }}
-                .qr-caption {{
-                    font-size: 10pt;
-                    margin-bottom: 6px;
-                    text-transform: uppercase;
-                    letter-spacing: 0.08em;
-                }}
-                .qr-block img {{
-                    width: 140px;
-                    height: 140px;
-                    border: 1px solid #000;
-                    padding: 6px;
-                    border-radius: 6px;
-                }}
-            </style>
-        </head>
-        <body>
-            <div class="header">
-                <div class="company">
-                    {company_block}
-                </div>
-                <div class="quote-info">
-                    <table class="info-table">
-                        {meta_html}
-                    </table>
-                </div>
-                {logo_block}
-            </div>
-            <h2 class="section-title">Detalle del pedido</h2>
-            <table class="items">
-                <thead>
-                    <tr>
-                        <th>Producto</th>
-                        <th>Cantidad</th>
-                        <th>Precio unitario</th>
-                        <th>Subtotal</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows_html}
-                </tbody>
-            </table>
-            <div class="summary">
-                <table>
-                    <tr>
-                        <th>Subtotal</th>
-                        <td>$ {subtotal:,.2f}</td>
-                    </tr>
-                    <tr>
-                        <th>Envío</th>
-                        <td>{envio_display}</td>
-                    </tr>
-                    <tr class="total-row">
-                        <th>Total</th>
-                        <td>$ {total:,.2f}</td>
-                    </tr>
-                </table>
-            </div>
-            {qr_block}
-        </body>
-        </html>
-        """
-
-        doc = QTextDocument()
-        doc.setHtml(html_doc)
-
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-        printer.setOutputFileName(file_path)
-        printer.setPageMargins(QMarginsF(20, 20, 20, 20), QPageLayout.Unit.Millimeter)
+                qr_png = None
+                qr_hint = None
 
         try:
-            doc.print(printer)
+            render_quote_pdf(
+                file_path,
+                company=company_payload,
+                meta_rows=meta_rows,
+                items=items_payload,
+                totals=totals_payload,
+                qr_png=qr_png,
+                qr_caption="Ubicación" if qr_png else None,
+                qr_hint=qr_hint if qr_png else None,
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"No se pudo generar el PDF:\n{exc}")
             self._show_status("<small style='color:#c00'>Error al generar PDF.</small>")
