@@ -7,10 +7,11 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 ## 1. Arquitectura general
 
 - **Lenguaje y GUI**: Python 3 + PyQt6. El código se organiza en módulos `ui/` para componentes visuales y `core/` para lógica o servicios.
-- **Persistencia**: Archivos JSON en `config/` (`history.json`, `clients.json`, `pricing.json`…), siempre validados y escritos de forma atómica.
+- **Persistencia**: Archivos JSON en `config/` (`history.json`, `clients.json`, `pricing.json`, `favor.json`…), siempre validados y escritos de forma atómica.
 - **PDF y QR**: `reportlab` para los documentos, `qrcode` + `Pillow` para generar códigos QR, y normalización de buffers para evitar errores con `reportlab`.
 - **Ejecución**: `python main.py` o `make run`. El `Makefile` ofrece también `setup`, `clean` y `package`.
 - **Extensibilidad**: Todas las operaciones se exponen desde `core/records.py`; basta sustituir las funciones de lectura/escritura para migrar a base de datos sin cambiar la UI.
+- **Analítica**: El dashboard centraliza métricas en tiempo real (ventas, entregas, clientes, finanzas y logística) y es la vista predeterminada al iniciar la aplicación.
 
 ---
 
@@ -43,17 +44,27 @@ Administra `pricing.json`: productos, escalas de precios (tiers), reglas de env�
 
 Guarda datos globales de la empresa (`company.json`): dirección, teléfonos, emails, notas, y campos personalizados. La UI consulta esta información para generar PDFs con los datos corporativos actualizados.
 
+### 2.4 `core/favor.py`
+
+Administra los saldos de “hielo a favor” por cliente y producto en `favor.json`. Ofrece utilidades para sumar o restar stock según las ventas registradas, descartar clientes sin saldo y mantener metadatos como el nombre comercial del producto. Todas las actualizaciones son atómicas y se integran con la pestaña HaF y el Dashboard.
+
 ---
 
 ## 3. Interfaz de usuario
 
 ### 3.1 Ventana principal (`ui/window.py`)
 
-- Sidebar con botones: **Cotizador**, **Ventas**, **Calendario**, **Clientes**, **Precios**, **Empresa**.
-- Cada botón controla una página de un `QStackedWidget`.
-- Las pestañas se comunican mediante señales centralizadas en la ventana principal (`_on_quote_saved`, `_on_sale_saved`, `_on_client_saved`, etc.).
+- Sidebar con botones: **Dashboard**, **Cotizador**, **Ventas**, **Calendario**, **Clientes**, **HaF**, **Inventario**, **Precios**, **Empresa**.
+- El Dashboard es la vista inicial y todas las páginas viven en un `QStackedWidget` que se sincroniza con el menú lateral.
+- Las pestañas se comunican mediante señales centralizadas en la ventana principal (`_on_quote_saved`, `_on_sale_saved`, `_on_client_saved`, etc.), lo que permite refrescar métricas, calendarios y saldos sin reiniciar la aplicación.
 
-### 3.2 Cotizador (`ui/cotizador_page.py`)
+### 3.2 Dashboard (`ui/dashboard_page.py`)
+
+- Presenta métricas en tiempo real de ventas (totales día/semana/mes, promedio por cliente, producto más vendido), entregas (entregadas, pendientes, canceladas, distancia promedio), clientes (nuevos del mes, frecuentes, con hielo a favor), finanzas (ingresos vs. costos y margen) y logística (km y costo promedio por envío).
+- Incluye un gráfico de línea que resume la evolución de ventas de los últimos días y una tabla con el top de zonas/colonias por facturación.
+- Se refresca automáticamente cada vez que se guarda una venta, se actualiza un cliente o se modifican inventarios/HaF.
+
+### 3.3 Cotizador (`ui/cotizador_page.py`)
 
 1. **Selección de cliente**
    - Combo “Cliente guardado” ofrece todos los clientes persistidos (o “Cliente único”).
@@ -74,30 +85,44 @@ Guarda datos globales de la empresa (`company.json`): dirección, teléfonos, em
 4. **Registro**
    Los campos persistidos incluyen `client_id`, `client_phone`, `delivery_date`, `delivery_time`, dirección, URL, distancia, `sales` enlazadas, etc.
 
-### 3.3 Ventas (`ui/sales_page.py`)
+### 3.4 Ventas (`ui/sales_page.py`)
 
 - Similar al cotizador, con un reloj que actualiza la hora de emisión cada segundo.
 - Permite seleccionar cotización previa: rellena los campos, respeta clientes guardados y bloquea edición si corresponde.
 - Genera nota de venta (PDF) con emisión, entrega programada, cliente/teléfono, cotización origen y QR.
 - Guarda en `history.json` con `quote_id` y `client_id` enlazados.
+- Si el cliente tiene hielo a favor activo, la venta incrementa automáticamente su saldo en `favor.json`.
 
-### 3.4 Clientes (`ui/clients_page.py`)
+### 3.5 Clientes (`ui/clients_page.py`)
 
 - Formulario dividido en secciones: datos generales, ubicación, contacto, información operativa y condiciones de venta.
 - Lista lateral ordenada alfabéticamente; seleccionar un cliente permite editarlo.
 - Al guardar se emite `client_saved` y las pestañas Cotizador/Ventas refrescan sus combos.
+- Permite marcar clientes con hielo a favor y ver un resumen de su saldo disponible directamente en la barra de estado del formulario.
 
-### 3.5 Calendario (`ui/calendar_page.py`)
+### 3.6 Calendario (`ui/calendar_page.py`)
 
 - `QCalendarWidget` con colores: verde para entregas futuras, gris para realizadas.
 - Tabla muestra hora, cliente, teléfono normalizado, estado (pendiente/entregado), dirección/zona y total del día seleccionado.
 - Cualquier nueva venta o actualización refresca el calendario automáticamente.
 
-### 3.6 Precios (`ui/pricing_editor.py`)
+### 3.7 Inventario (`ui/inventory_page.py`)
+
+- Sincroniza la lista de productos con la configuración de precios y permite agregar/renombrar/eliminar productos desde la misma interfaz.
+- Registra entradas (producido/comprado) y salidas autorizadas, calculando costos por unidad, manteniendo un historial de plantillas rápidas y refrescando el Dashboard tras cada movimiento.
+- Las salidas requieren autorización (biometría/PIN) y las acciones se reflejan en la tabla de resumen de productos.
+
+### 3.8 HaF (`ui/favor_page.py`)
+
+- Muestra en una tabla a todos los clientes con hielo a favor, agrupando las existencias por producto y actualizando los saldos en tiempo real.
+- Permite seleccionar cliente/producto y registrar entregas que descuentan automáticamente el stock disponible, con control de máximos y mensajes de estado.
+- Se alimenta de `core/favor.py`, que acumula las ventas de clientes marcados con “permitir hielo a favor”.
+
+### 3.9 Precios (`ui/pricing_editor.py`)
 
 - Editor de productos y reglas de envío. Tras guardar, la UI recarga combos de productos.
 
-### 3.7 Empresa (`ui/company_page.py`)
+### 3.10 Empresa (`ui/company_page.py`)
 
 - Captura datos corporativos (dirección, teléfonos, emails, campos extra) que se reflejan en PDFs.
 
@@ -114,11 +139,14 @@ Guarda datos globales de la empresa (`company.json`): dirección, teléfonos, em
 
 ## 5. Flujo de uso
 
-1. **Clientes** (opcional): registrar datos en la pestaña Clientes.
-2. **Cotizaciones**: elegir cliente guardado o único, capturar datos y generar PDF. El historial permite reabrir/editar/eliminar.
-3. **Ventas**: crear nota de venta (con o sin cotización previa). Las ventas se enlazan a cotizaciones y aparecen en el calendario.
-4. **Calendario**: visualizar agenda de entregas futuras/pasadas.
-5. **Precios** y **Empresa**: ajustar configuraciones globales según sea necesario.
+1. **Dashboard**: revisar métricas generales antes de operar (ventas recientes, zonas, inventario, etc.).
+2. **Clientes** (opcional): registrar o actualizar datos y marcar quiénes tienen hielo a favor.
+3. **Cotizaciones**: elegir cliente guardado o único, capturar datos y generar PDF. El historial permite reabrir/editar/eliminar.
+4. **Ventas**: crear notas (con o sin cotización previa). Las ventas alimentan el calendario, las métricas y los saldos de hielo a favor.
+5. **Inventario**: registrar producción o compras y, cuando corresponda, autorizar salidas especiales.
+6. **HaF**: entregar stock pendiente a clientes con saldo, manteniendo trazabilidad de cada producto.
+7. **Calendario**: visualizar agenda de entregas futuras/pasadas.
+8. **Precios** y **Empresa**: ajustar configuraciones globales según sea necesario.
 
 ---
 
@@ -217,9 +245,11 @@ La estructura está lista para migrar a base de datos relacional o documental ma
 - Almacenar PDFs en subdirectorios organizados (fecha/cliente).
 - Pruebas unitarias para lógica de precios y cálculos de envío.
 - Integrar autenticación avanzada (PIN, biometría) aprovechando `core/auth.py`.
+- Registrar conductor/vehículo en las ventas para completar las métricas de logística.
+- Permitir saldos iniciales o ajustes masivos de HaF desde la interfaz.
 
 ---
 
 ## 8. Conclusión
 
-“Hielo Husky” ofrece una solución completa para cotizaciones, ventas, agenda de entregas y manejo de clientes en un negocio de hielo. La arquitectura modular, la persistencia validada y la generación de documentos profesionales permiten que la aplicación escale fácilmente: basta con sustituir `core/records.py` por llamadas a una base de datos para llevarla a producción, mantener auditorías y continuar evolucionando sin reescribir la UI.
+“Hielo Husky” ofrece una solución completa para cotizaciones, ventas, agenda de entregas, inventario y manejo de clientes (incluyendo saldos de hielo a favor) en un negocio de hielo. La arquitectura modular, la persistencia validada y el dashboard de métricas permiten que la aplicación escale fácilmente: basta con sustituir `core/records.py` por llamadas a una base de datos para llevarla a producción, mantener auditorías y continuar evolucionando sin reescribir la UI.
