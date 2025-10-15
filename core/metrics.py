@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Tuple
 
 from core.records import get_sales, get_clients
 from core.inventory import get_movements
+from core.favor import clients_with_favor
 
 
 # ---------------------------- helpers ---------------------------------
@@ -185,11 +186,13 @@ def compute_dashboard_metrics(reference: datetime | None = None) -> Dict[str, An
     # Clients metrics
     new_clients_month = 0
     favor_clients = 0
+    favor_client_ids = set(clients_with_favor())
+
     for client in clients:
         created = _parse_datetime(client.get("created_at"))
         if created and created.date() >= start_month:
             new_clients_month += 1
-        if client.get("permitido_favor"):
+        if client.get("permitido_favor") or (client.get("id") in favor_client_ids):
             favor_clients += 1
 
     cutoff_week = now - timedelta(days=7)

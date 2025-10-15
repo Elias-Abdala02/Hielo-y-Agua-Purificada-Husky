@@ -158,6 +158,7 @@ class DashboardPage(QWidget):
         self.tbl_zones.verticalHeader().setVisible(False)
         self.tbl_zones.setAlternatingRowColors(True)
         self.tbl_zones.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tbl_zones.setMinimumHeight(260)
         grid.addWidget(QLabel("Ventas por zona (top 10)"), 5, 0, 1, 2)
         grid.addWidget(self.tbl_zones, 6, 0, 1, 3)
 

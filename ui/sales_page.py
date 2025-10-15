@@ -40,6 +40,7 @@ from core.utils import detectar_url
 from core.company import load_company
 from core.pdf import render_quote_pdf
 from core.records import add_sale, get_quotes, get_clients
+from core.favor import update_balance
 from .widgets import make_output_row
 
 
@@ -797,6 +798,7 @@ class SalesPage(QWidget):
             "emission": emission_str,
         }
         add_sale(sale_record)
+        self._update_favor_balances(sale_record)
         self._load_quotes_list(select_id=self.selected_quote_id)
         self.sale_saved.emit(sale_record)
 
@@ -807,6 +809,26 @@ class SalesPage(QWidget):
         self.lbl_status.setText(html)
         if html:
             QTimer.singleShot(2000, lambda: self.lbl_status.setText(""))
+
+    def _update_favor_balances(self, sale_record: Dict[str, Any]) -> None:
+        client_id = sale_record.get("client_id")
+        if not client_id:
+            return
+        client = next((c for c in get_clients() if c.get("id") == client_id), None)
+        if not client or not client.get("permitido_favor"):
+            return
+        for item in sale_record.get("items", []):
+            product_name = item.get("product")
+            quantity = item.get("quantity")
+            if not product_name:
+                continue
+            try:
+                qty_val = float(quantity)
+            except (TypeError, ValueError):
+                continue
+            if qty_val <= 0:
+                continue
+            update_balance(client_id, product_name, qty_val, meta={"product_name": product_name})
 
     def on_quote_saved(self, quote: Dict[str, Any]):
         self._load_quotes_list(select_id=quote.get("id"))

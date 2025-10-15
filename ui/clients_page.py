@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal
 
 from core.records import add_client, get_clients
+from core.favor import get_client_balance, clear_client
 
 
 CLIENT_TYPES = [
@@ -281,6 +282,8 @@ class ClientsPage(QWidget):
         )
 
         add_client(record)
+        if not record.get("permitido_favor"):
+            clear_client(record_id)
         self._set_status("Cliente guardado correctamente.")
         self._load_clients(select_id=record_id)
         self._populate_form(record)
@@ -356,7 +359,19 @@ class ClientsPage(QWidget):
             factor = 1.0
         self.precio_factor.setValue(factor)
 
-        self._set_status(f"Cliente seleccionado: {client.get('id')}")
+        balances = get_client_balance(self.current_client_id) if self.current_client_id else {}
+        if balances:
+            resumen = ", ".join(
+                f"{pid}: {info.get('quantity', 0):.0f}"
+                for pid, info in balances.items()
+                if (info or {}).get("quantity", 0) > 0
+            )
+            if resumen:
+                self._set_status(f"Hielo a favor → {resumen}")
+            else:
+                self._set_status(f"Cliente seleccionado: {client.get('id')}")
+        else:
+            self._set_status(f"Cliente seleccionado: {client.get('id')}")
 
     def _reset_form(self):
         self.current_client = None

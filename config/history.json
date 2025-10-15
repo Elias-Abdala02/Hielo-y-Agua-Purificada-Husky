@@ -87,6 +87,70 @@
       ],
       "pdf_path": "/Users/eliasabdala/Desktop/venta_Silvia_20251016.pdf",
       "emission": "14/10/2025 03:21:33"
+    },
+    {
+      "id": "VEN-20251015-023341",
+      "created_at": "2025-10-15T02:33:41.842689",
+      "quote_id": null,
+      "client": "Elias",
+      "client_id": "CLI-20251014-023430",
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-15",
+      "delivery_time": "02:32",
+      "address_input": "",
+      "address": "",
+      "url": null,
+      "distance_km": 0.0,
+      "shipping_enabled": false,
+      "shipping_cost": 0.0,
+      "subtotal": 1600.0,
+      "total": 1600.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 100,
+          "unit_price": 16.0,
+          "line_total": 1600.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Elias_20251015.pdf",
+      "emission": "15/10/2025 02:33:41"
+    },
+    {
+      "id": "VEN-20251015-023405",
+      "created_at": "2025-10-15T02:34:05.841794",
+      "quote_id": null,
+      "client": "Santiago",
+      "client_id": "CLI-20251014-023357",
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-15",
+      "delivery_time": "02:32",
+      "address_input": "",
+      "address": "",
+      "url": null,
+      "distance_km": 0.0,
+      "shipping_enabled": false,
+      "shipping_cost": 0.0,
+      "subtotal": 5200.0,
+      "total": 5200.0,
+      "items": [
+        {
+          "product": "Bolsones",
+          "quantity": 100,
+          "unit_price": 52.0,
+          "line_total": 5200.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Santiago_20251015.pdf",
+      "emission": "15/10/2025 02:34:05"
     }
   ],
   "clients": [
