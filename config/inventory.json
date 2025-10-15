@@ -1,0 +1,56 @@
+{
+  "entries": [
+    {
+      "id": "INV-20251015-075732247461",
+      "created_at": "2025-10-15T07:57:32.247448",
+      "kind": "exit",
+      "product_id": "bolsas_5kg",
+      "product_name": "Bolsas 5 kg",
+      "quantity": 7,
+      "source": null,
+      "unit_cost": null,
+      "total_cost": null,
+      "reason": "Conversion a 2 bolsones.",
+      "notes": "Conversion a 2 bolsones."
+    },
+    {
+      "id": "INV-20251015-075710866129",
+      "created_at": "2025-10-15T07:57:10.865301",
+      "kind": "exit",
+      "product_id": "bolsas_5kg",
+      "product_name": "Bolsas 5 kg",
+      "quantity": 7,
+      "source": null,
+      "unit_cost": null,
+      "total_cost": null,
+      "reason": "Conversion a 2 bolsones.",
+      "notes": "Conversion a 2 bolsones."
+    },
+    {
+      "id": "INV-20251015-074318959286",
+      "created_at": "2025-10-15T07:43:18.959270",
+      "kind": "entry",
+      "product_id": "bolsones",
+      "product_name": "Bolsones",
+      "quantity": 20,
+      "source": "produced",
+      "unit_cost": null,
+      "total_cost": null,
+      "reason": "",
+      "notes": ""
+    },
+    {
+      "id": "INV-20251015-074244739489",
+      "created_at": "2025-10-15T07:42:44.738612",
+      "kind": "entry",
+      "product_id": "bolsas_5kg",
+      "product_name": "Bolsas 5 kg",
+      "quantity": 50,
+      "source": "purchased",
+      "unit_cost": 9.0,
+      "total_cost": 450.0,
+      "reason": "",
+      "notes": ""
+    }
+  ]
+}
