@@ -33,7 +33,13 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QDate, QTime, QTimer, pyqtSignal
 
-from core.pricing import precio_unitario, elegible_envio, costo_envio, TIME_STEP_MIN, get_products
+from core.pricing import (
+    precio_unitario,
+    elegible_envio,
+    costo_envio,
+    get_products,
+    get_time_step_minutes,
+)
 from core.utils import detectar_url
 from core.company import load_company
 from core.pdf import render_quote_pdf
@@ -53,6 +59,7 @@ class CotizadorPage(QWidget):
         self.selected_quote_id: str | None = None
         self.selected_quote_data: Dict[str, Any] | None = None
         self._build_ui()
+        self._time_step = get_time_step_minutes()
 
     def _build_ui(self):
         mv = QVBoxLayout(self)
@@ -245,6 +252,7 @@ class CotizadorPage(QWidget):
         self._refresh()
 
     def reload_products_into_combo(self):
+        self._time_step = get_time_step_minutes()
         current = self.producto.currentText() if hasattr(self, "producto") else ""
         self.producto.clear()
         names = [p["name"] for p in get_products()]
@@ -290,7 +298,7 @@ class CotizadorPage(QWidget):
         new_total = self._total_minutes(t)
         old_total = getattr(self, "_last_minutes", new_total)
         diff = (new_total - old_total + 720) % (24 * 60) - 720
-        step = TIME_STEP_MIN
+        step = getattr(self, "_time_step", get_time_step_minutes())
         snapped = (
             ((new_total + step - 1) // step) * step
             if diff >= 0

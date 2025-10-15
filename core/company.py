@@ -1,12 +1,12 @@
+# core/company.py
 from __future__ import annotations
 
-import json
-import os
-import tempfile
 from typing import Any, Dict, List
 
-CONFIG_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config")
-CONFIG_PATH = os.path.join(CONFIG_DIR, "company.json")
+from sqlalchemy import select
+
+from .db import session_scope
+from . import models
 
 DEFAULTS: Dict[str, Any] = {
     "name": "Hielo Husky",
@@ -21,22 +21,16 @@ DEFAULTS: Dict[str, Any] = {
     "custom_fields": [],
 }
 
-_cache: Dict[str, Any] | None = None
-
-
-def _ensure_dir() -> None:
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-
 
 def _normalize_entry(entry: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
-    data = {}
+    data: Dict[str, Any] = {}
     for key in keys:
         value = entry.get(key, "")
         if not isinstance(value, str):
             value = str(value or "")
         data[key] = value.strip()
-    include = entry.get("include", False)
-    data["include"] = bool(include)
+    include = bool(entry.get("include", False))
+    data["include"] = include
     label = data.get("label", "")
     value_key = next((k for k in keys if k != "label"), None)
     if value_key and not data.get(value_key):
@@ -47,9 +41,7 @@ def _normalize_entry(entry: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
 
 
 def _validate(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Coerce and sanitize data structure for company configuration."""
     result: Dict[str, Any] = dict(DEFAULTS)
-
     if not isinstance(data, dict):
         return result
 
@@ -89,48 +81,44 @@ def _validate(data: Dict[str, Any]) -> Dict[str, Any]:
             continue
         custom_fields.append({"label": label, "value": value, "include": include})
     result["custom_fields"] = custom_fields
-
     return result
 
 
 def load_company() -> Dict[str, Any]:
-    global _cache
-    if _cache is not None:
-        return dict(_cache)
-    _ensure_dir()
-    if not os.path.exists(CONFIG_PATH):
-        save_company(DEFAULTS)
-        _cache = dict(DEFAULTS)
-        return dict(_cache)
-    try:
-        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        _cache = _validate(data)
-    except Exception:
-        _cache = dict(DEFAULTS)
-    return dict(_cache)
+    with session_scope() as session:
+        company = session.scalar(select(models.Company).limit(1))
+        if not company:
+            company = models.Company(**DEFAULTS)
+            session.add(company)
+            session.flush()
+        return {
+            "name": company.name,
+            "address": company.address or "",
+            "notes": company.notes or "",
+            "phones": company.phones or list(DEFAULTS["phones"]),
+            "emails": company.emails or list(DEFAULTS["emails"]),
+            "custom_fields": company.custom_fields or [],
+        }
 
 
 def save_company(data: Dict[str, Any]) -> None:
-    global _cache
-    _ensure_dir()
-    valid = _validate(data)
-    fd, tmp_path = tempfile.mkstemp(prefix="company_", suffix=".json", dir=CONFIG_DIR)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(valid, fh, indent=2, ensure_ascii=False)
-        os.replace(tmp_path, CONFIG_PATH)
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-    _cache = dict(valid)
+    payload = _validate(data)
+    with session_scope() as session:
+        company = session.scalar(select(models.Company).limit(1))
+        if not company:
+            company = models.Company()
+            session.add(company)
+        company.name = payload["name"]
+        company.address = payload["address"]
+        company.notes = payload["notes"]
+        company.phones = payload["phones"]
+        company.emails = payload["emails"]
+        company.custom_fields = payload["custom_fields"]
 
 
 def refresh_company(new_data: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    """Recarga los datos desde disco y actualiza caché."""
-    global _cache
     if new_data is not None:
-        _cache = _validate(new_data)
-    else:
-        _cache = load_company()
-    return dict(_cache)
+        save_company(new_data)
+        return load_company()
+    return load_company()
+

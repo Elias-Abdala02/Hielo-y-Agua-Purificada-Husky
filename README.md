@@ -7,11 +7,19 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 ## 1. Arquitectura general
 
 - **Lenguaje y GUI**: Python 3 + PyQt6. El código se organiza en módulos `ui/` para componentes visuales y `core/` para lógica o servicios.
-- **Persistencia**: Archivos JSON en `config/` (`history.json`, `clients.json`, `pricing.json`, `favor.json`…), siempre validados y escritos de forma atómica.
+- **Persistencia**: PostgreSQL (SQLAlchemy) con tablas normalizadas para productos, clientes, cotizaciones, ventas, inventario y saldos de hielo a favor.
 - **PDF y QR**: `reportlab` para los documentos, `qrcode` + `Pillow` para generar códigos QR, y normalización de buffers para evitar errores con `reportlab`.
 - **Ejecución**: `python main.py` o `make run`. El `Makefile` ofrece también `setup`, `clean` y `package`.
 - **Extensibilidad**: Todas las operaciones se exponen desde `core/records.py`; basta sustituir las funciones de lectura/escritura para migrar a base de datos sin cambiar la UI.
 - **Analítica**: El dashboard centraliza métricas en tiempo real (ventas, entregas, clientes, finanzas y logística) y es la vista predeterminada al iniciar la aplicación.
+
+### 1.1 Configuración de base de datos
+
+- Variables de entorno principales:
+  - `HUSKY_DATABASE_URL`: cadena de conexión PostgreSQL (`postgresql+psycopg2://usuario:password@host:puerto/bd`). Por defecto apunta a `postgresql+psycopg2://husky:husky@localhost:5432/husky`.
+  - `HUSKY_SQL_ECHO=1` habilita el log de SQLAlchemy en consola (útil para depuración).
+  - `HUSKY_IMPORT_JSON=1` (opcional) importa los datos existentes en `config/*.json` la primera vez que se arranca con PostgreSQL.
+- El módulo `core.bootstrap.ensure_schema()` crea las tablas necesarias y carga valores por defecto (productos, configuración de envíos, empresa).
 
 ---
 
@@ -19,26 +27,19 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 
 ### 2.1 `core/records.py`
 
-Gestiona `history.json` con tres colecciones:
-
-```json
-{
-  "quotes": [ { … } ],
-  "sales":  [ { … } ],
-  "clients": [ { … } ]
-}
-```
+Utiliza SQLAlchemy para mapear las tablas `clients`, `quotes`, `quote_items`, `sales` y `sale_items`.
 
 Funciones clave:
 
-- `load_history()` / `save_history()` validan y escriben atómicamente.
-- `_upsert()` permite actualizar o insertar registros por `id`.
-- `add_quote`, `add_sale`, `add_client`, `delete_quote`, más getters ordenados (`get_quotes`, `get_sales`, `get_clients`).
-- Las ventas enlazan con cotizaciones (`quote_id`) y actualizan la lista `sales` dentro de cada cotización.
+- `add_client`, `add_quote`, `add_sale` generan IDs tipo `CLI-YYYYMMDD-HHMMSS`, eliminan/insertan ítems relacionados y mantienen la integridad referencial.
+- `get_clients`, `get_quotes`, `get_sales` devuelven listas ordenadas y normalizadas con el mismo formato que consumen las vistas PyQt (dicts con strings/float).
+- `delete_quote` elimina cascadas los items asociados.
+
+Cada entidad se persiste en PostgreSQL, permitiendo consultas agregadas eficientes y crecimiento futuro sin depender de archivos locales.
 
 ### 2.2 `core/storage.py`
 
-Administra `pricing.json`: productos, escalas de precios (tiers), reglas de envío y tiempo mínimo entre entregas. Incluye defaults y sanitiza valores en cada guardado.
+Lee y actualiza las tablas `products`, `price_tiers`, `shipping_config` y `shipping_minimums`. Mantiene el formato histórico (dict con `products`, `shipping`, `time_step_min`) para que la UI siga funcionando sin cambios, pero todos los datos viven ahora en PostgreSQL.
 
 ### 2.3 `core/company.py`
 
@@ -46,7 +47,7 @@ Guarda datos globales de la empresa (`company.json`): dirección, teléfonos, em
 
 ### 2.4 `core/favor.py`
 
-Administra los saldos de “hielo a favor” por cliente y producto en `favor.json`. Ofrece utilidades para sumar o restar stock según las ventas registradas, descartar clientes sin saldo y mantener metadatos como el nombre comercial del producto. Todas las actualizaciones son atómicas y se integran con la pestaña HaF y el Dashboard.
+Administra los saldos de “hielo a favor” por cliente y producto en la tabla `favor_balances`. Ofrece utilidades para sumar o restar stock según las ventas registradas, descartar clientes sin saldo y mantener metadatos como el nombre comercial del producto. Todas las actualizaciones son transaccionales y se integran con la pestaña HaF y el Dashboard.
 
 ---
 
@@ -150,90 +151,18 @@ Administra los saldos de “hielo a favor” por cliente y producto en `favor.js
 
 ---
 
-## 6. Estructura de `history.json`
+## 6. Esquema de base de datos (PostgreSQL)
 
-Ejemplo de registros:
+- **products / price_tiers / shipping_minimums / shipping_config**: catálogo de productos, escalas de precios e información logística.
+- **clients**: todos los datos del cliente (dirección, contacto, flags de hielo a favor y multiplicadores).
+- **quotes / quote_items**: cabecera de cotización y detalle de productos.
+- **sales / sale_items**: notas de venta y despiece de artículos; enlaza opcionalmente con la cotización origen.
+- **inventory_entries**: movimientos de inventario (entradas/salidas) con cantidades y costos.
+- **favor_balances**: saldo de hielo a favor por cliente/producto, actualizado automáticamente desde las ventas y la pestaña HaF.
+- **company_info**: datos corporativos (contacto/leyendas) almacenados en columnas JSON para flexibilidad.
+- **app_settings**: configuración puntual (p. ej. `time_step_min`).
 
-```json
-{
-  "quotes": [
-    {
-      "id": "COT-20250115-1315",
-      "created_at": "2025-01-15T13:15:00",
-      "updated_at": "2025-01-16T09:00:00",
-      "client": "Restaurante El Faro",
-      "client_id": "CLI-20250110-093500",
-      "client_phone": "Principal: 9834222630",
-      "delivery_date": "2025-01-17",
-      "delivery_time": "09:30",
-      "address_input": "Av. Principal 123...",
-      "address": "Av. Principal 123",
-      "url": "https://maps.google.com/...",
-      "distance_km": 12.0,
-      "shipping_enabled": true,
-      "shipping_cost": 30.0,
-      "subtotal": 500.0,
-      "total": 530.0,
-      "items": [
-        {"product": "Bolsas 5 kg", "quantity": 20, "unit_price": 25.0, "line_total": 500.0}
-      ],
-      "pdf_path": "cotizacion_el_faro_20250115.pdf",
-      "sales": ["VEN-20250115-162030"]
-    }
-  ],
-  "sales": [
-    {
-      "id": "VEN-20250115-162030",
-      "created_at": "2025-01-15T16:20:30",
-      "quote_id": "COT-20250115-1315",
-      "client": "Restaurante El Faro",
-      "client_id": "CLI-20250110-093500",
-      "client_phone": "Principal: 9834222630",
-      "delivery_date": "2025-01-17",
-      "delivery_time": "09:30",
-      "address_input": "Av. Principal 123...",
-      "address": "Av. Principal 123",
-      "url": "https://maps.google.com/...",
-      "distance_km": 12.0,
-      "shipping_enabled": true,
-      "shipping_cost": 30.0,
-      "subtotal": 500.0,
-      "total": 530.0,
-      "items": [
-        {"product": "Bolsas 5 kg", "quantity": 20, "unit_price": 25.0, "line_total": 500.0}
-      ],
-      "pdf_path": "venta_el_faro_20250117.pdf",
-      "emission": "15/01/2025 16:20:30"
-    }
-  ],
-  "clients": [
-    {
-      "id": "CLI-20250110-093500",
-      "created_at": "2025-01-10T09:35:00",
-      "updated_at": "2025-01-12T11:15:00",
-      "nombre": "Restaurante El Faro",
-      "razon_social": "Operadora Gastrón S.A.",
-      "alias": "El Faro",
-      "tipo": "Restaurante",
-      "tipo_otro": "",
-      "direccion": "Av. Principal 123",
-      "colonia": "Centro",
-      "link": "https://maps.google.com/...",
-      "indicaciones": "Frente a Oxxo",
-      "telefono": "Principal: 9834222630",
-      "telefono_sec": "",
-      "contacto": "Juan Pérez",
-      "medio": "WhatsApp",
-      "tiene_nevera": true,
-      "capacidad_nevera": "150 kg",
-      "permitido_favor": false,
-      "precio_factor": 0.90
-    }
-  ]
-}
-```
-
-La estructura está lista para migrar a base de datos relacional o documental manteniendo las mismas llaves.
+Las claves primarias usan formatos compatibles con la interfaz (`CLI-…`, `COT-…`, `VEN-…`) para conservar compatibilidad con los formularios actuales.
 
 ---
 
@@ -250,6 +179,16 @@ La estructura está lista para migrar a base de datos relacional o documental ma
 
 ---
 
-## 8. Conclusión
+## 8. Migración desde versiones basadas en JSON
+
+1. Realiza un respaldo de `config/` (especialmente `history.json`, `pricing.json`, `company.json`, `inventory.json`, `favor.json`).
+2. Crea la base de datos PostgreSQL (por ejemplo `createdb husky`) y, si lo deseas, un usuario dedicado (`createuser husky --pwprompt`).
+3. Define `HUSKY_DATABASE_URL` antes de ejecutar la aplicación.
+4. Para importar los datos existentes en los JSON históricos, lanza la aplicación con `HUSKY_IMPORT_JSON=1 python main.py` (la importación se ejecuta una sola vez; luego puedes omitir la variable).
+5. Verifica que el Dashboard y las pestañas Ventas/HaF/Inventario muestren los datos esperados; después del éxito puedes archivar o eliminar los archivos JSON si ya no se necesitan.
+
+---
+
+## 9. Conclusión
 
 “Hielo Husky” ofrece una solución completa para cotizaciones, ventas, agenda de entregas, inventario y manejo de clientes (incluyendo saldos de hielo a favor) en un negocio de hielo. La arquitectura modular, la persistencia validada y el dashboard de métricas permiten que la aplicación escale fácilmente: basta con sustituir `core/records.py` por llamadas a una base de datos para llevarla a producción, mantener auditorías y continuar evolucionando sin reescribir la UI.
