@@ -37,7 +37,7 @@ from core.pricing import precio_unitario, elegible_envio, costo_envio, TIME_STEP
 from core.utils import detectar_url
 from core.company import load_company
 from core.pdf import render_quote_pdf
-from core.records import add_quote, get_quotes, get_clients
+from core.records import add_quote, get_quotes, get_clients, delete_quote
 from .widgets import make_output_row
 
 
@@ -190,6 +190,12 @@ class CotizadorPage(QWidget):
         row += 1
 
         actions = QHBoxLayout()
+        self.btn_update = QPushButton("Guardar cambios")
+        self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_update.setEnabled(False)
+        self.btn_update.clicked.connect(self._update_quote_record)
+        actions.addWidget(self.btn_update)
+
         self.btn_generate = QPushButton("Generar cotización")
         self.btn_generate.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_generate.clicked.connect(self._generate_quote_pdf)
@@ -226,6 +232,12 @@ class CotizadorPage(QWidget):
         self.list_quotes.setAlternatingRowColors(True)
         self.list_quotes.itemClicked.connect(self._on_quote_item_clicked)
         history_layout.addWidget(self.list_quotes)
+
+        self.btn_delete_quote = QPushButton("Eliminar cotización")
+        self.btn_delete_quote.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_delete_quote.setEnabled(False)
+        self.btn_delete_quote.clicked.connect(self._delete_selected_quote)
+        history_layout.addWidget(self.btn_delete_quote)
         mv.addWidget(history_widget)
 
         self._load_clients_combo()
@@ -351,6 +363,33 @@ class CotizadorPage(QWidget):
             parts.append(f"[{tipo}]")
         return " ".join(parts)
 
+    def _client_name_from_data(self, client: Dict[str, Any] | None) -> str:
+        if not client:
+            return ""
+        for key in ("nombre", "razon_social", "alias", "id"):
+            value = client.get(key)
+            if value:
+                return str(value)
+        return ""
+
+    def _resolve_client_name(self) -> str:
+        typed = (self.cliente.text() or "").strip()
+        if typed:
+            return typed
+        record_name = self._client_name_from_data(self.current_client_data)
+        return record_name or "Cliente único"
+
+    def _resolve_client_phone(self) -> str:
+        typed = (self.telefono.text() or "").strip()
+        if typed:
+            return typed
+        if self.current_client_data:
+            for key in ("telefono", "telefono_sec"):
+                value = self.current_client_data.get(key)
+                if value:
+                    return str(value).strip()
+        return ""
+
     def _load_clients_combo(self, select_id: str | None = None):
         if not hasattr(self, "cb_client"):
             return
@@ -375,8 +414,8 @@ class CotizadorPage(QWidget):
         if isinstance(data, dict):
             self.current_client_id = data.get("id")
             self.current_client_data = data
-            display_name = data.get("nombre") or data.get("razon_social") or data.get("alias") or data.get("id") or ""
-            phone = data.get("telefono") or ""
+            display_name = self._client_name_from_data(data)
+            phone = data.get("telefono") or data.get("telefono_sec") or ""
             self.cliente.blockSignals(True)
             self.cliente.setText(display_name)
             self.cliente.blockSignals(False)
@@ -393,6 +432,7 @@ class CotizadorPage(QWidget):
             if prev_id:
                 self.cliente.clear()
                 self.telefono.clear()
+        self._refresh()
 
     def _add_current_item(self):
         prod = self.producto.currentText()
@@ -404,6 +444,10 @@ class CotizadorPage(QWidget):
         self.items[prod] = qty
         self.selected_quote_id = None
         self.selected_quote_data = None
+        if hasattr(self, "btn_update"):
+            self.btn_update.setEnabled(False)
+        if hasattr(self, "btn_delete_quote"):
+            self.btn_delete_quote.setEnabled(False)
         self._rebuild_items_table()
         self._refresh()
 
@@ -421,6 +465,10 @@ class CotizadorPage(QWidget):
             del self.items[prod]
         self.selected_quote_id = None
         self.selected_quote_data = None
+        if hasattr(self, "btn_update"):
+            self.btn_update.setEnabled(False)
+        if hasattr(self, "btn_delete_quote"):
+            self.btn_delete_quote.setEnabled(False)
         self._rebuild_items_table()
         self._refresh()
 
@@ -451,6 +499,10 @@ class CotizadorPage(QWidget):
             self.list_quotes.clearSelection()
         self.selected_quote_id = None
         self.selected_quote_data = None
+        if hasattr(self, "btn_update"):
+            self.btn_update.setEnabled(False)
+        if hasattr(self, "btn_delete_quote"):
+            self.btn_delete_quote.setEnabled(False)
         self._show_status("")
 
     def _extract_address_lines(self, raw: str) -> list[str]:
@@ -472,8 +524,8 @@ class CotizadorPage(QWidget):
             self._show_status("<small style='color:#c00'>Agrega al menos un producto.</small>")
             return
 
-        cliente = (self.cliente.text() or "").strip()
-        suggested_name = cliente if cliente else "cotizacion"
+        cliente = self._resolve_client_name()
+        suggested_name = cliente.strip().replace(" ", "_") or "cotizacion"
         fecha_str = self.fecha_entrega.date().toString("yyyyMMdd")
         default_path = f"{suggested_name}_{fecha_str}.pdf"
         file_path, _ = QFileDialog.getSaveFileName(
@@ -498,9 +550,7 @@ class CotizadorPage(QWidget):
         direccion = (self.direccion.toPlainText() or "").strip()
         url = detectar_url(direccion)
         direccion_text = direccion.replace(url, "").strip() if url else direccion
-        phone = (self.telefono.text() or "").strip()
-        if self.current_client_data and not phone:
-            phone = (self.current_client_data.get("telefono") or "").strip()
+        phone = self._resolve_client_phone()
 
         now = datetime.now()
         fecha_generada = now.strftime("%d/%m/%Y %H:%M")
@@ -545,7 +595,7 @@ class CotizadorPage(QWidget):
                 continue
             company_payload["custom_fields"].append((label, value))
 
-        cliente_display = cliente if cliente else "Consumidor final"
+        cliente_display = cliente or "Consumidor final"
         meta_rows = [
             ("Cotización #", quote_number),
             ("Fecha de emisión", fecha_generada),
@@ -673,6 +723,15 @@ class CotizadorPage(QWidget):
         if selected_item is not None:
             self.list_quotes.setCurrentItem(selected_item)
         self.list_quotes.blockSignals(False)
+        has_selection = selected_item is not None
+        if hasattr(self, "btn_update"):
+            self.btn_update.setEnabled(has_selection)
+        if hasattr(self, "btn_delete_quote"):
+            self.btn_delete_quote.setEnabled(has_selection)
+        if not has_selection:
+            self.selected_quote_id = None
+            self.selected_quote_data = None
+        self._refresh()
 
     def _on_quote_item_clicked(self, item: QListWidgetItem):
         quote = item.data(Qt.ItemDataRole.UserRole) if item else None
@@ -684,15 +743,24 @@ class CotizadorPage(QWidget):
         self.selected_quote_data = quote
         client_id = quote.get("client_id")
         self._load_clients_combo(select_id=client_id)
+        quote_client_name = quote.get("client", "")
+        quote_phone = quote.get("client_phone", "")
         if client_id:
-            phone = quote.get("client_phone")
-            if phone and not self.telefono.text():
-                self.telefono.setText(phone)
+            if quote_client_name:
+                self.cliente.blockSignals(True)
+                self.cliente.setText(quote_client_name)
+                self.cliente.blockSignals(False)
+            if quote_phone:
+                self.telefono.blockSignals(True)
+                self.telefono.setText(quote_phone)
+                self.telefono.blockSignals(False)
+            self.cliente.setReadOnly(True)
+            self.telefono.setReadOnly(True)
         else:
             self.cliente.setReadOnly(False)
             self.telefono.setReadOnly(False)
-            self.cliente.setText(quote.get("client", ""))
-            self.telefono.setText(quote.get("client_phone", ""))
+            self.cliente.setText(quote_client_name)
+            self.telefono.setText(quote_phone)
 
         date_str = quote.get("delivery_date") or ""
         qdate = QDate.fromString(date_str, "yyyy-MM-dd")
@@ -742,6 +810,80 @@ class CotizadorPage(QWidget):
 
         self._rebuild_items_table()
         self._refresh()
+        if hasattr(self, "btn_update"):
+            self.btn_update.setEnabled(True)
+        if hasattr(self, "btn_delete_quote"):
+            self.btn_delete_quote.setEnabled(True)
+
+    def _update_quote_record(self):
+        if not self.selected_quote_data:
+            self._show_status("<small style='color:#c00'>Selecciona una cotización para actualizar.</small>")
+            return
+        details, subtotal, can_ship = self._compute_order_details()
+        if not details:
+            self._show_status("<small style='color:#c00'>Agrega al menos un producto.</small>")
+            return
+
+        dist = float(self.km.value())
+        envio_ok = self.chk_envio.isChecked() and can_ship
+        envio_cost = costo_envio(dist) if envio_ok else 0.0
+        total = subtotal + envio_cost
+
+        cliente = self._resolve_client_name()
+        phone = self._resolve_client_phone()
+        direccion = (self.direccion.toPlainText() or "").strip()
+        url = detectar_url(direccion)
+        direccion_text = direccion.replace(url, "").strip() if url else direccion
+
+        items_payload = [
+            {
+                "product": prod,
+                "quantity": qty,
+                "unit_price": unit,
+                "line_total": line_total,
+            }
+            for prod, qty, unit, line_total in details
+        ]
+
+        existing = dict(self.selected_quote_data)
+        now = datetime.now()
+        existing.update(
+            {
+                "client": cliente,
+                "client_id": self.current_client_id,
+                "client_phone": phone,
+                "delivery_date": self.fecha_entrega.date().toString("yyyy-MM-dd"),
+                "delivery_time": self.hora_entrega.time().toString("HH:mm"),
+                "address_input": direccion,
+                "address": direccion_text,
+                "url": url,
+                "distance_km": dist,
+                "shipping_enabled": bool(envio_ok),
+                "shipping_cost": envio_cost if envio_ok else 0.0,
+                "subtotal": subtotal,
+                "total": total,
+                "items": items_payload,
+                "updated_at": now.isoformat(),
+            }
+        )
+        existing.setdefault("sales", self.selected_quote_data.get("sales", []))
+        add_quote(existing)
+        self.selected_quote_data = existing
+        self.selected_quote_id = existing.get("id")
+        self._load_quotes_list(select_id=self.selected_quote_id)
+        self._show_status("<small style='color:#0a7'>Cotización actualizada.</small>")
+        self.quote_saved.emit(existing)
+
+    def _delete_selected_quote(self):
+        if not self.selected_quote_id:
+            self._show_status("<small style='color:#c00'>Selecciona una cotización para eliminar.</small>")
+            return
+        quote_id = self.selected_quote_id
+        delete_quote(quote_id)
+        self._load_quotes_list()
+        self._limpiar()
+        self._show_status("<small style='color:#0a7'>Cotización eliminada.</small>")
+        self.quote_saved.emit({"id": quote_id})
 
     def _show_status(self, html: str):
         self.lbl_status.setText(html)

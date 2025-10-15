@@ -21,6 +21,7 @@ ANIM_MS = 200
 from .sections import LockableSection
 from .company_page import CompanyPage
 from .sales_page import SalesPage
+from .calendar_page import CalendarPage
 from .clients_page import ClientsPage
 
 
@@ -76,9 +77,10 @@ class Cotizador(QWidget):
         # Los índices corresponden a páginas del QStackedWidget
         self.btn_menu_cot = add_menu_button("Cotizador", 0, True)
         self.btn_menu_sales = add_menu_button("Ventas", 1, True)
-        self.btn_menu_clients = add_menu_button("Clientes", 2, True)
-        self.btn_menu_prec = add_menu_button("Precios 🔒", 3, True)
-        self.btn_menu_company = add_menu_button("Empresa", 4, True)
+        self.btn_menu_calendar = add_menu_button("Calendario", 2, True)
+        self.btn_menu_clients = add_menu_button("Clientes", 3, True)
+        self.btn_menu_prec = add_menu_button("Precios 🔒", 4, True)
+        self.btn_menu_company = add_menu_button("Empresa", 5, True)
 
         sb.addStretch(1)
 
@@ -117,12 +119,16 @@ class Cotizador(QWidget):
         self.sales_page.sale_saved.connect(self._on_sale_saved)
         self.stack.addWidget(self.sales_page)
 
-        # Página 2: Clientes
+        # Página 2: Calendario de entregas
+        self.calendar_page = CalendarPage()
+        self.stack.addWidget(self.calendar_page)
+
+        # Página 3: Clientes
         self.clients_page = ClientsPage()
         self.clients_page.client_saved.connect(self._on_client_saved)
         self.stack.addWidget(self.clients_page)
 
-        # Página 3: Precios (bloqueada con candado) — usar PricingEditor
+        # Página 4: Precios (bloqueada con candado) — usar PricingEditor
         from .pricing_editor import PricingEditor
 
         precios_widget = PricingEditor()
@@ -134,7 +140,7 @@ class Cotizador(QWidget):
         wlay.addWidget(precios_section)
         self.stack.addWidget(wrap)
 
-        # Página 4: Datos de empresa
+        # Página 5: Datos de empresa
         self.company_page = CompanyPage()
         self.company_page.saved.connect(self._on_company_saved)
         self.stack.addWidget(self.company_page)
@@ -160,6 +166,8 @@ class Cotizador(QWidget):
             self.cotizador_page._refresh()
         if hasattr(self, "sales_page"):
             self.sales_page._refresh()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
 
     # La edición de precios ahora está en `ui.pricing_editor.PricingEditor`.
 
@@ -179,7 +187,12 @@ class Cotizador(QWidget):
         return self.cotizador_page._show_status(html)
 
     def _refresh(self):
-        return self.cotizador_page._refresh()
+        result = self.cotizador_page._refresh()
+        if hasattr(self, "sales_page"):
+            self.sales_page._refresh()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
+        return result
 
     def _generate_quote_pdf(self):
         return self.cotizador_page._generate_quote_pdf()
@@ -191,16 +204,22 @@ class Cotizador(QWidget):
         self.cotizador_page.reload_company_info()
         if hasattr(self, "sales_page"):
             self.sales_page.reload_company_info()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
 
     def _on_quote_saved(self, quote: dict):
         if hasattr(self, "sales_page"):
             self.sales_page.on_quote_saved(quote)
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
 
     def _on_sale_saved(self, sale: dict):
         if hasattr(self, "cotizador_page"):
             self.cotizador_page._load_quotes_list(select_id=sale.get("quote_id"))
         if hasattr(self, "sales_page"):
             self.sales_page.refresh_clients(select_id=sale.get("client_id"))
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.on_sale_saved(sale)
 
     def _on_client_saved(self, client: dict):
         client_id = client.get("id")
@@ -208,3 +227,5 @@ class Cotizador(QWidget):
             self.cotizador_page.refresh_clients(select_id=client_id)
         if hasattr(self, "sales_page"):
             self.sales_page.refresh_clients(select_id=client_id)
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()

@@ -138,3 +138,12 @@ def get_clients() -> List[Dict[str, Any]]:
     def sort_key(client: Dict[str, Any]) -> str:
         return (client.get("nombre") or client.get("razon_social") or "").lower()
     return sorted(clients, key=sort_key)
+
+
+def delete_quote(quote_id: str) -> None:
+    if not quote_id:
+        return
+    history = load_history()
+    quotes = history.get("quotes", [])
+    history["quotes"] = [q for q in quotes if q.get("id") != quote_id]
+    save_history(history)
