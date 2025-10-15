@@ -335,13 +335,28 @@ class SalesPage(QWidget):
     def _client_name_from_data(self, client: Dict[str, Any] | None) -> str:
         if not client:
             return ""
-        return (
-            client.get("nombre")
-            or client.get("razon_social")
-            or client.get("alias")
-            or client.get("id")
-            or ""
-        )
+        for key in ("nombre", "razon_social", "alias", "id"):
+            value = client.get(key)
+            if value:
+                return str(value)
+        return ""
+
+    def _normalize_phone(self, value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, dict):
+            number = str(value.get("number") or "").strip()
+            label = str(value.get("label") or "").strip()
+            if number and label:
+                return f"{label}: {number}"
+            return number or label
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                normalized = self._normalize_phone(item)
+                if normalized:
+                    return normalized
+            return ""
+        return str(value).strip()
 
     def _load_clients_combo(self, select_id: str | None = None):
         if not hasattr(self, "cb_client"):
@@ -373,7 +388,7 @@ class SalesPage(QWidget):
             self.current_client_id = data.get("id")
             self.current_client_data = data
             display_name = self._client_name_from_data(data)
-            phone = data.get("telefono") or ""
+            phone = self._normalize_phone(data.get("telefono") or data.get("telefono_sec"))
             self.cliente.blockSignals(True)
             self.cliente.setText(display_name)
             self.cliente.blockSignals(False)
@@ -522,15 +537,24 @@ class SalesPage(QWidget):
         )
         client_id = quote.get("client_id")
         self._load_clients_combo(select_id=client_id)
+        quote_client_name = quote.get("client", "")
+        quote_phone = quote.get("client_phone", "")
         if client_id:
-            phone = quote.get("client_phone")
-            if phone and not (self.telefono.text() or "").strip():
-                self.telefono.setText(phone)
+            if quote_client_name:
+                self.cliente.blockSignals(True)
+                self.cliente.setText(quote_client_name)
+                self.cliente.blockSignals(False)
+            if quote_phone and not (self.telefono.text() or "").strip():
+                self.telefono.blockSignals(True)
+                self.telefono.setText(self._normalize_phone(quote_phone))
+                self.telefono.blockSignals(False)
+            self.cliente.setReadOnly(True)
+            self.telefono.setReadOnly(True)
         else:
             self.cliente.setReadOnly(False)
             self.telefono.setReadOnly(False)
-            self.cliente.setText(quote.get("client", ""))
-            self.telefono.setText(quote.get("client_phone", ""))
+            self.cliente.setText(quote_client_name)
+            self.telefono.setText(self._normalize_phone(quote_phone))
 
         delivery_date = quote.get("delivery_date") or ""
         qdate = QDate.fromString(delivery_date, "yyyy-MM-dd")
@@ -636,9 +660,11 @@ class SalesPage(QWidget):
         direccion = (self.direccion.toPlainText() or "").strip()
         url = detectar_url(direccion)
         direccion_text = direccion.replace(url, "").strip() if url else direccion
-        phone_input = (self.telefono.text() or "").strip()
-        phone_data = (self.current_client_data.get("telefono") or "") if self.current_client_data else ""
-        phone = phone_input or phone_data.strip()
+        phone_input = self._normalize_phone(self.telefono.text())
+        phone_data = self._normalize_phone(self.current_client_data.get("telefono") if self.current_client_data else None)
+        if not phone_data and self.current_client_data:
+            phone_data = self._normalize_phone(self.current_client_data.get("telefono_sec"))
+        phone = phone_input or phone_data
 
         company_cfg = self.company or {}
         company_payload = {

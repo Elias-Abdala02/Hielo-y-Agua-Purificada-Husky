@@ -379,15 +379,33 @@ class CotizadorPage(QWidget):
         record_name = self._client_name_from_data(self.current_client_data)
         return record_name or "Cliente único"
 
+    def _normalize_phone(self, value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, dict):
+            number = str(value.get("number") or "").strip()
+            label = str(value.get("label") or "").strip()
+            if number and label:
+                return f"{label}: {number}"
+            return number or label
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                normalized = self._normalize_phone(item)
+                if normalized:
+                    return normalized
+            return ""
+        return str(value).strip()
+
     def _resolve_client_phone(self) -> str:
-        typed = (self.telefono.text() or "").strip()
+        typed = self._normalize_phone(self.telefono.text())
         if typed:
             return typed
         if self.current_client_data:
             for key in ("telefono", "telefono_sec"):
                 value = self.current_client_data.get(key)
-                if value:
-                    return str(value).strip()
+                normalized = self._normalize_phone(value)
+                if normalized:
+                    return normalized
         return ""
 
     def _load_clients_combo(self, select_id: str | None = None):
@@ -415,7 +433,7 @@ class CotizadorPage(QWidget):
             self.current_client_id = data.get("id")
             self.current_client_data = data
             display_name = self._client_name_from_data(data)
-            phone = data.get("telefono") or data.get("telefono_sec") or ""
+            phone = self._normalize_phone(data.get("telefono") or data.get("telefono_sec"))
             self.cliente.blockSignals(True)
             self.cliente.setText(display_name)
             self.cliente.blockSignals(False)
@@ -752,7 +770,7 @@ class CotizadorPage(QWidget):
                 self.cliente.blockSignals(False)
             if quote_phone:
                 self.telefono.blockSignals(True)
-                self.telefono.setText(quote_phone)
+                self.telefono.setText(self._normalize_phone(quote_phone))
                 self.telefono.blockSignals(False)
             self.cliente.setReadOnly(True)
             self.telefono.setReadOnly(True)

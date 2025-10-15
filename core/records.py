@@ -147,3 +147,12 @@ def delete_quote(quote_id: str) -> None:
     quotes = history.get("quotes", [])
     history["quotes"] = [q for q in quotes if q.get("id") != quote_id]
     save_history(history)
+
+
+def delete_quote(quote_id: str) -> None:
+    if not quote_id:
+        return
+    history = load_history()
+    quotes = history.get("quotes", [])
+    history["quotes"] = [q for q in quotes if q.get("id") != quote_id]
+    save_history(history)

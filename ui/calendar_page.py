@@ -105,48 +105,58 @@ class CalendarPage(QWidget):
 
     def _on_date_selected(self) -> None:
         date = self.calendar.selectedDate()
-        records = self.sales_by_date.get(date, [])
+        records = list(self.sales_by_date.get(date, []))
         display_date = date.toString("dddd dd 'de' MMMM yyyy")
+        self.tbl_events.setRowCount(0)
+
         if not records:
             self.lbl_summary.setText(f"No hay entregas registradas para {display_date}.")
-            self.tbl_events.setRowCount(0)
             return
 
-        # build rows
         now = datetime.now()
         rows = []
+        total_amount = 0.0
         for sale in records:
-            time_str = sale.get("delivery_time") or "00:00"
-            status = "Pendiente"
             try:
-                dt = datetime.strptime(f"{sale.get('delivery_date')} {time_str}", "%Y-%m-%d %H:%M")
-                if dt < now:
-                    status = "Entregado"
-            except Exception:
-                status = "Entregado" if date < QDate.currentDate() else "Pendiente"
+                time_str = (sale.get("delivery_time") or "").strip() or "00:00"
+                status = "Pendiente"
+                try:
+                    dt = datetime.strptime(f"{sale.get('delivery_date')} {time_str}", "%Y-%m-%d %H:%M")
+                    if dt < now:
+                        status = "Entregado"
+                except Exception:
+                    status = "Entregado" if date < QDate.currentDate() else "Pendiente"
 
-            rows.append(
-                [
-                    time_str,
-                    sale.get("client") or "Sin cliente",
-                    sale.get("client_phone") or "",
-                    status,
-                    sale.get("address") or sale.get("colonia") or "",
-                    f"{float(sale.get('total', 0.0)):.2f}",
-                ]
-            )
+                try:
+                    total_val = float(sale.get("total", 0.0))
+                except (TypeError, ValueError):
+                    total_val = 0.0
+
+                phone = self._normalize_phone(sale.get("client_phone"))
+                rows.append(
+                    [
+                        time_str,
+                        sale.get("client") or "Sin cliente",
+                        phone,
+                        status,
+                        sale.get("address") or sale.get("colonia") or "",
+                        f"{total_val:.2f}",
+                    ]
+                )
+                total_amount += total_val
+            except Exception:
+                continue
 
         self.tbl_events.setRowCount(len(rows))
         for r, data in enumerate(rows):
             for c, value in enumerate(data):
-                item = QTableWidgetItem(value)
+                item = QTableWidgetItem(str(value))
                 if c in (0, 2, 3, 5):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.tbl_events.setItem(r, c, item)
 
-        total_amount = sum(float(sale.get("total", 0.0)) for sale in records)
         self.lbl_summary.setText(
-            f"{len(records)} entrega(s) programadas para {display_date}. "
+            f"{len(rows)} entrega(s) programadas para {display_date}. "
             f"Total estimado: $ {total_amount:,.2f}"
         )
 
@@ -156,3 +166,20 @@ class CalendarPage(QWidget):
 
     def on_sale_saved(self, sale: Dict[str, Any]) -> None:
         self._refresh_data()
+
+    def _normalize_phone(self, value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, dict):
+            number = str(value.get("number") or "").strip()
+            label = str(value.get("label") or "").strip()
+            if number and label:
+                return f"{label}: {number}"
+            return number or label
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                normalized = self._normalize_phone(item)
+                if normalized:
+                    return normalized
+            return ""
+        return str(value).strip()
