@@ -85,7 +85,7 @@ class Cotizador(QWidget):
         self.btn_menu_clients = add_menu_button("Clientes", 4, True)
         self.btn_menu_haf = add_menu_button("HaF", 5, True)
         self.btn_menu_inventory = add_menu_button("Inventario", 6, True)
-        self.btn_menu_prec = add_menu_button("Precios 🔒", 7, True)
+        self.btn_menu_prec = add_menu_button("Precios", 7, True)
         self.btn_menu_company = add_menu_button("Empresa", 8, True)
 
         sb.addStretch(1)

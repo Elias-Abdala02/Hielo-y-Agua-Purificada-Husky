@@ -665,7 +665,7 @@ class SalesPage(QWidget):
         phone_data = self._normalize_phone(self.current_client_data.get("telefono") if self.current_client_data else None)
         if not phone_data and self.current_client_data:
             phone_data = self._normalize_phone(self.current_client_data.get("telefono_sec"))
-        phone = phone_input or phone_data
+        customer_phone = phone_input or phone_data
 
         company_cfg = self.company or {}
         company_payload = {
@@ -677,23 +677,23 @@ class SalesPage(QWidget):
             "notes": (company_cfg.get("notes") or "").strip(),
         }
 
-        for phone in company_cfg.get("phones", []):
-            if not phone.get("include"):
+        for phone_entry in company_cfg.get("phones", []):
+            if not phone_entry.get("include"):
                 continue
-            number = (phone.get("number") or "").strip()
+            number = (phone_entry.get("number") or "").strip()
             if not number:
                 continue
-            label = (phone.get("label") or "").strip()
+            label = (phone_entry.get("label") or "").strip()
             entry = f"{label}: {number}" if label else number
             company_payload["phones"].append(entry)
 
-        for email in company_cfg.get("emails", []):
-            if not email.get("include"):
+        for email_entry in company_cfg.get("emails", []):
+            if not email_entry.get("include"):
                 continue
-            addr = (email.get("email") or "").strip()
+            addr = (email_entry.get("email") or "").strip()
             if not addr:
                 continue
-            label = (email.get("label") or "").strip()
+            label = (email_entry.get("label") or "").strip()
             entry = f"{label}: {addr}" if label else addr
             company_payload["emails"].append(entry)
 
@@ -713,8 +713,8 @@ class SalesPage(QWidget):
             ("Cliente", cliente),
             ("Entrega programada", f"{entrega_fecha} {entrega_hora}"),
         ]
-        if phone:
-            meta_rows.append(("Teléfono", phone))
+        if customer_phone:
+            meta_rows.append(("Teléfono", customer_phone))
         if self.selected_quote_id:
             meta_rows.append(("Cotización origen", self.selected_quote_id))
 
