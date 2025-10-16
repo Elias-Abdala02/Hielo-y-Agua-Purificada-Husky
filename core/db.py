@@ -9,7 +9,11 @@ from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 
 DEFAULT_DSN = "postgresql+psycopg2://husky:husky@localhost:5432/husky"
 
-DATABASE_URL = os.environ.get("HUSKY_DATABASE_URL", DEFAULT_DSN)
+DATABASE_URL = (
+    os.environ.get("HUSKY_DATABASE_URL")
+    or os.environ.get("DATABASE_URL")
+    or DEFAULT_DSN
+)
 
 engine = create_engine(
     DATABASE_URL,
@@ -42,4 +46,3 @@ def session_scope():
 def init_engine():
     """Ensure engine is initialized (import side effects)."""
     return engine
-
