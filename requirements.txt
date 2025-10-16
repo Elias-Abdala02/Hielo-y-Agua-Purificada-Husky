@@ -1,2 +1,9 @@
 PyQt6>=6.5,<7
 pyobjc>=11.1 ; sys_platform == "darwin"
+qrcode>=7.4
+Pillow>=10.0
+reportlab>=3.6
+svglib>=1.5
+SQLAlchemy>=2.0
+psycopg2-binary>=2.9
+python-dotenv>=1.0

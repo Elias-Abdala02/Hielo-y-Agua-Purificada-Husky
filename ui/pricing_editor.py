@@ -29,6 +29,8 @@ class PricingEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pricing_edit = load_pricing()
+        self._loading = False
+        self._current_product_idx = None
         self._build_ui()
         self.load_into_widgets()
 
@@ -113,16 +115,11 @@ class PricingEditor(QWidget):
         self.btn_del_tier.clicked.connect(self.del_tier)
         self.btn_reload.clicked.connect(self.do_reload)
         self.btn_save.clicked.connect(self.do_save)
-        self.lst_products.currentRowChanged.connect(lambda _: self.on_select_product())
+        self.lst_products.currentRowChanged.connect(self.on_select_product)
 
     # ---- Carga / Guardado ----
-    def load_into_widgets(self):
-        self.lst_products.clear()
-        for p in self._pricing_edit["products"]:
-            self.lst_products.addItem(p["name"])
-        if self.lst_products.count() > 0:
-            self.lst_products.setCurrentRow(0)
-
+    def load_into_widgets(self, target_idx=None):
+        self._loading = True
         s = self._pricing_edit["shipping"]
         self.sp_flat.setValue(float(s["flat_rate"]))
         self.sp_until.setValue(float(s["flat_until_km"]))
@@ -133,15 +130,33 @@ class PricingEditor(QWidget):
         for p in self._pricing_edit["products"]:
             pid, name = p["id"], p["name"]
             item = QTreeWidgetItem([name, str(int(mfd.get(pid, 0)))])
+            item.setData(0, Qt.ItemDataRole.UserRole, pid)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             self.tree_min.addTopLevelItem(item)
 
-        self.load_selected_product_tiers()
+        prev_idx = target_idx if target_idx is not None else self._current_product_idx
 
-    def load_selected_product_tiers(self):
-        idx = self.current_product_idx()
+        self.lst_products.blockSignals(True)
+        self.lst_products.clear()
+        for p in self._pricing_edit["products"]:
+            self.lst_products.addItem(p["name"])
+        self.lst_products.blockSignals(False)
+
+        if self.lst_products.count() > 0:
+            if prev_idx is None:
+                prev_idx = 0
+            prev_idx = max(0, min(prev_idx, self.lst_products.count() - 1))
+            self.lst_products.setCurrentRow(prev_idx)
+            self._current_product_idx = self.current_product_idx()
+            self.load_selected_product_tiers(self._current_product_idx)
+        else:
+            self._current_product_idx = None
+            self.tbl_tiers.setRowCount(0)
+        self._loading = False
+
+    def load_selected_product_tiers(self, idx=None):
         self.tbl_tiers.setRowCount(0)
-        if idx is None:
+        if idx is None or not (0 <= idx < len(self._pricing_edit["products"])):
             return
         tiers = self._pricing_edit["products"][idx]["tiers"]
         for lo, hi, price in tiers:
@@ -159,7 +174,11 @@ class PricingEditor(QWidget):
         r = self.lst_products.currentRow()
         return r if 0 <= r < len(self._pricing_edit["products"]) else None
 
-    def save_from_widgets(self):
+    def save_from_widgets(self, idx=None):
+        if idx is None:
+            idx = self.current_product_idx()
+        if idx is None or not (0 <= idx < len(self._pricing_edit["products"])):
+            return
         s = self._pricing_edit["shipping"]
         s["flat_rate"] = float(self.sp_flat.value())
         s["flat_until_km"] = float(self.sp_until.value())
@@ -167,33 +186,34 @@ class PricingEditor(QWidget):
         mfd = {}
         for i in range(self.tree_min.topLevelItemCount()):
             it = self.tree_min.topLevelItem(i)
-            name = it.text(0)
-            pid = next((p["id"] for p in self._pricing_edit["products"] if p["name"] == name), None)
+            pid = it.data(0, Qt.ItemDataRole.UserRole)
             if pid:
                 try:
                     mfd[pid] = int(it.text(1))
-                except:
+                except Exception:
                     mfd[pid] = 0
         s["min_for_delivery"] = mfd
 
-        idx = self.current_product_idx()
-        if idx is not None:
-            tiers = []
-            for r in range(self.tbl_tiers.rowCount()):
-                try:
-                    lo = int(float(self.tbl_tiers.item(r, 0).text()))
-                    hi = int(float(self.tbl_tiers.item(r, 1).text()))
-                    price = float(self.tbl_tiers.item(r, 2).text())
-                    if lo <= 0 or hi < lo or price < 0:
-                        continue
-                    tiers.append([lo, hi, price])
-                except:
+        tiers = []
+        for r in range(self.tbl_tiers.rowCount()):
+            row_items = [self.tbl_tiers.item(r, c) for c in range(3)]
+            if any(it is None or not it.text().strip() for it in row_items):
+                continue
+            try:
+                lo = int(float(row_items[0].text()))
+                hi = int(float(row_items[1].text()))
+                price = float(row_items[2].text())
+                if lo <= 0 or hi < lo or price < 0:
                     continue
-            tiers.sort(key=lambda x: x[0])
-            self._pricing_edit["products"][idx]["tiers"] = tiers or [[1, 10**9, 0.0]]
+                tiers.append([lo, hi, price])
+            except Exception:
+                continue
+        tiers.sort(key=lambda x: x[0])
+        self._pricing_edit["products"][idx]["tiers"] = tiers or [[1, 10**9, 0.0]]
 
     # ---- Acciones ----
     def add_product(self):
+        self.save_from_widgets(self._current_product_idx)
         base_name = "Nuevo producto"
         name = base_name
         existing = {p["name"] for p in self._pricing_edit["products"]}
@@ -201,16 +221,26 @@ class PricingEditor(QWidget):
         while name in existing:
             i += 1
             name = f"{base_name} {i}"
-        pid = f"prod_{i}"
-        self._pricing_edit["products"].append({"id": pid, "name": name, "enabled": True, "tiers": [[1, 10**9, 0.0]]})
-        self.load_into_widgets()
+        existing_ids = {p["id"] for p in self._pricing_edit["products"]}
+        pid_idx = 1
+        pid = f"prod_{pid_idx}"
+        while pid in existing_ids:
+            pid_idx += 1
+            pid = f"prod_{pid_idx}"
+        self._pricing_edit["products"].append(
+            {"id": pid, "name": name, "enabled": True, "tiers": [[1, 10**9, 0.0]]}
+        )
+        self.load_into_widgets(target_idx=len(self._pricing_edit["products"]) - 1)
 
     def del_product(self):
         idx = self.current_product_idx()
         if idx is None:
             return
+        self.save_from_widgets(idx)
         del self._pricing_edit["products"][idx]
-        self.load_into_widgets()
+        new_len = len(self._pricing_edit["products"])
+        target_idx = idx if idx < new_len else new_len - 1
+        self.load_into_widgets(target_idx=target_idx if target_idx >= 0 else None)
 
     def rename_product(self):
         idx = self.current_product_idx()
@@ -222,7 +252,7 @@ class PricingEditor(QWidget):
         name, ok = QInputDialog.getText(self, "Renombrar producto", "Nombre:", text=current_name)
         if ok and name.strip():
             self._pricing_edit["products"][idx]["name"] = name.strip()
-            self.load_into_widgets()
+            self.load_into_widgets(target_idx=idx)
 
     def add_tier(self):
         self.tbl_tiers.insertRow(self.tbl_tiers.rowCount())
@@ -234,16 +264,24 @@ class PricingEditor(QWidget):
         if r >= 0:
             self.tbl_tiers.removeRow(r)
 
-    def on_select_product(self):
-        self.save_from_widgets()
-        self.load_selected_product_tiers()
+    def on_select_product(self, row: int):
+        if self._loading:
+            return
+        prev_idx = self._current_product_idx
+        if prev_idx is not None:
+            self.save_from_widgets(prev_idx)
+        if 0 <= row < len(self._pricing_edit["products"]):
+            self._current_product_idx = row
+        else:
+            self._current_product_idx = None
+        self.load_selected_product_tiers(self._current_product_idx)
 
     def do_reload(self):
         self._pricing_edit = load_pricing()
         self.load_into_widgets()
 
     def do_save(self):
-        self.save_from_widgets()
+        self.save_from_widgets(self._current_product_idx)
         save_pricing(self._pricing_edit)
         self.saved.emit()
 

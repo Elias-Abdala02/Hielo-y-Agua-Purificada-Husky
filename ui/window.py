@@ -19,6 +19,13 @@ ANIM_MS = 200
 
 # Importar implementaciones pequeñas desde módulos dedicados
 from .sections import LockableSection
+from .company_page import CompanyPage
+from .sales_page import SalesPage
+from .calendar_page import CalendarPage
+from .clients_page import ClientsPage
+from .inventory_page import InventoryPage
+from .favor_page import FavorPage
+from .dashboard_page import DashboardPage
 
 
 # ---------- Ventana principal ----------
@@ -72,7 +79,14 @@ class Cotizador(QWidget):
 
         # Los índices corresponden a páginas del QStackedWidget
         self.btn_menu_cot = add_menu_button("Cotizador", 0, True)
-        self.btn_menu_prec = add_menu_button("Precios 🔒", 1, True)
+        self.btn_menu_dashboard = add_menu_button("Dashboard", 1, True)
+        self.btn_menu_sales = add_menu_button("Ventas", 2, True)
+        self.btn_menu_calendar = add_menu_button("Calendario", 3, True)
+        self.btn_menu_clients = add_menu_button("Clientes", 4, True)
+        self.btn_menu_haf = add_menu_button("HaF", 5, True)
+        self.btn_menu_inventory = add_menu_button("Inventario", 6, True)
+        self.btn_menu_prec = add_menu_button("Precios", 7, True)
+        self.btn_menu_company = add_menu_button("Empresa", 8, True)
 
         sb.addStretch(1)
 
@@ -103,9 +117,39 @@ class Cotizador(QWidget):
         from .cotizador_page import CotizadorPage
 
         self.cotizador_page = CotizadorPage()
+        self.cotizador_page.quote_saved.connect(self._on_quote_saved)
         self.stack.addWidget(self.cotizador_page)
 
-        # Página 1: Precios (bloqueada con candado) — usar PricingEditor
+        # Página 1: Dashboard
+        self.dashboard_page = DashboardPage()
+        self.stack.addWidget(self.dashboard_page)
+
+        # Página 2: Ventas
+        self.sales_page = SalesPage()
+        self.sales_page.sale_saved.connect(self._on_sale_saved)
+        self.stack.addWidget(self.sales_page)
+
+        # Página 3: Calendario de entregas
+        self.calendar_page = CalendarPage()
+        self.stack.addWidget(self.calendar_page)
+
+        # Página 4: Clientes
+        self.clients_page = ClientsPage()
+        self.clients_page.client_saved.connect(self._on_client_saved)
+        self.stack.addWidget(self.clients_page)
+
+        # Página 5: HaF
+        self.favor_page = FavorPage()
+        self.favor_page.balance_changed.connect(lambda: self.dashboard_page.refresh())
+        self.stack.addWidget(self.favor_page)
+
+        # Página 6: Inventario
+        self.inventory_page = InventoryPage()
+        self.inventory_page.products_changed.connect(self._reload_products_into_combo)
+        self.inventory_page.movement_recorded.connect(lambda _: self.dashboard_page.refresh())
+        self.stack.addWidget(self.inventory_page)
+
+        # Página 7: Precios (bloqueada con candado) — usar PricingEditor
         from .pricing_editor import PricingEditor
 
         precios_widget = PricingEditor()
@@ -117,24 +161,37 @@ class Cotizador(QWidget):
         wlay.addWidget(precios_section)
         self.stack.addWidget(wrap)
 
+        # Página 8: Datos de empresa
+        self.company_page = CompanyPage()
+        self.company_page.saved.connect(self._on_company_saved)
+        self.stack.addWidget(self.company_page)
+
         # Conectar menú → stack
         self.btn_group.idClicked.connect(self.stack.setCurrentIndex)
-        self.btn_menu_cot.setChecked(True)  # selección inicial
+        self.btn_menu_dashboard.setChecked(True)
+        self.stack.setCurrentIndex(1)
 
         self._refresh()
 
     # Helpers delegados: recargar productos (cotizador y pricing_editor usan esto)
     def _reload_products_into_combo(self):
-        # delega a cotizador_page si existe
         if hasattr(self, "cotizador_page"):
-            return self.cotizador_page.reload_products_into_combo()
-        return None
+            self.cotizador_page.reload_products_into_combo()
+        if hasattr(self, "sales_page"):
+            self.sales_page.reload_products_into_combo()
+        if hasattr(self, "inventory_page"):
+            self.inventory_page.reload_products()
 
     def _on_pricing_saved(self):
         """Callback ejecutado cuando PricingEditor emite saved."""
         refresh_config()
         self._reload_products_into_combo()
-        self._refresh()
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page._refresh()
+        if hasattr(self, "sales_page"):
+            self.sales_page._refresh()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
 
     # La edición de precios ahora está en `ui.pricing_editor.PricingEditor`.
 
@@ -150,14 +207,65 @@ class Cotizador(QWidget):
         self._anim = anim  # evitar GC
 
     # Delegación a CotizadorPage
-    def _show_copy_status(self, html: str):
-        return self.cotizador_page._show_copy_status(html)
+    def _show_status(self, html: str):
+        return self.cotizador_page._show_status(html)
 
     def _refresh(self):
-        return self.cotizador_page._refresh()
+        result = self.cotizador_page._refresh()
+        if hasattr(self, "sales_page"):
+            self.sales_page._refresh()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
+        if hasattr(self, "favor_page"):
+            self.favor_page.reload_data()
+        if hasattr(self, "dashboard_page"):
+            self.dashboard_page.refresh()
+        return result
 
-    def _copy_quote(self):
-        return self.cotizador_page._copy_quote()
+    def _generate_quote_pdf(self):
+        return self.cotizador_page._generate_quote_pdf()
 
     def _limpiar(self):
         return self.cotizador_page._limpiar()
+
+    def _on_company_saved(self):
+        self.cotizador_page.reload_company_info()
+        if hasattr(self, "sales_page"):
+            self.sales_page.reload_company_info()
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
+
+    def _on_quote_saved(self, quote: dict):
+        if hasattr(self, "sales_page"):
+            self.sales_page.on_quote_saved(quote)
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
+        if hasattr(self, "favor_page"):
+            self.favor_page.reload_data()
+        if hasattr(self, "dashboard_page"):
+            self.dashboard_page.refresh()
+
+    def _on_sale_saved(self, sale: dict):
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page._load_quotes_list(select_id=sale.get("quote_id"))
+        if hasattr(self, "sales_page"):
+            self.sales_page.refresh_clients(select_id=sale.get("client_id"))
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.on_sale_saved(sale)
+        if hasattr(self, "favor_page"):
+            self.favor_page.reload_data()
+        if hasattr(self, "dashboard_page"):
+            self.dashboard_page.refresh()
+
+    def _on_client_saved(self, client: dict):
+        client_id = client.get("id")
+        if hasattr(self, "cotizador_page"):
+            self.cotizador_page.refresh_clients(select_id=client_id)
+        if hasattr(self, "sales_page"):
+            self.sales_page.refresh_clients(select_id=client_id)
+        if hasattr(self, "calendar_page"):
+            self.calendar_page.refresh()
+        if hasattr(self, "favor_page"):
+            self.favor_page.reload_data()
+        if hasattr(self, "dashboard_page"):
+            self.dashboard_page.refresh()

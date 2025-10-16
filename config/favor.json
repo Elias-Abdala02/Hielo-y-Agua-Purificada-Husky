@@ -1,0 +1,22 @@
+{
+  "balances": {
+    "CLI-20251014-023430": {
+      "Bolsas 5 kg": {
+        "quantity": 100.0,
+        "meta": {
+          "product_name": "Bolsas 5 kg"
+        },
+        "updated_at": "2025-10-15T08:33:42.471981"
+      }
+    },
+    "CLI-20251014-023357": {
+      "Bolsones": {
+        "quantity": 100.0,
+        "meta": {
+          "product_name": "Bolsones"
+        },
+        "updated_at": "2025-10-15T08:34:06.448651"
+      }
+    }
+  }
+}

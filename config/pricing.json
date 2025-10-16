@@ -24,6 +24,11 @@
           50,
           99,
           18.0
+        ],
+        [
+          100,
+          200,
+          16.0
         ]
       ]
     },
@@ -34,19 +39,47 @@
       "tiers": [
         [
           1,
+          5,
+          70.0
+        ],
+        [
+          6,
+          10,
+          63.0
+        ],
+        [
+          11,
+          19,
+          57.0
+        ],
+        [
+          20,
+          100,
+          52.0
+        ]
+      ]
+    },
+    {
+      "id": "prod_1",
+      "name": "Garrafones",
+      "enabled": true,
+      "tiers": [
+        [
+          1,
           1000000000,
-          0.0
+          10.0
         ]
       ]
     }
   ],
   "shipping": {
-    "flat_rate": 0.0,
-    "flat_until_km": 0.0,
-    "extra_per_km": 0.0,
+    "flat_rate": 20.0,
+    "flat_until_km": 3.0,
+    "extra_per_km": 10.0,
     "min_for_delivery": {
-      "bolsas_5kg": 0,
-      "bolsones": 0
+      "bolsas_5kg": 10,
+      "bolsones": 3,
+      "prod_1": 5
     }
   },
   "time_step_min": 15,

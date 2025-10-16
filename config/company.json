@@ -1,0 +1,20 @@
+{
+  "name": "Hielo y Agua Purificada Husky",
+  "address": "[Calle 35 325-D4, entre 38 y 40], Emiliano Zapata Oriente, 97144 Mérida, Yuc.",
+  "phones": [
+    {
+      "label": "Principal",
+      "number": "9834222630",
+      "include": true
+    }
+  ],
+  "emails": [
+    {
+      "label": "Contacto",
+      "email": "",
+      "include": true
+    }
+  ],
+  "notes": "",
+  "custom_fields": []
+}

@@ -1,0 +1,224 @@
+{
+  "quotes": [
+    {
+      "id": "COT-20251014-0208",
+      "created_at": "2025-10-14T02:08:14.228574",
+      "client": "Silvia",
+      "delivery_date": "2025-10-16",
+      "delivery_time": "02:30",
+      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "address": "",
+      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "distance_km": 7.0,
+      "shipping_enabled": true,
+      "shipping_cost": 60.0,
+      "subtotal": 220.0,
+      "total": 280.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/Silvia_20251016.pdf",
+      "sales": [
+        "VEN-20251014-021130",
+        "VEN-20251014-032133"
+      ]
+    }
+  ],
+  "sales": [
+    {
+      "id": "VEN-20251014-021130",
+      "created_at": "2025-10-14T02:11:30.314128",
+      "quote_id": "COT-20251014-0208",
+      "client": "Silvia",
+      "delivery_date": "2025-10-16",
+      "delivery_time": "02:30",
+      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "address": "",
+      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "distance_km": 7.0,
+      "shipping_enabled": true,
+      "shipping_cost": 60.0,
+      "subtotal": 220.0,
+      "total": 280.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Silvia_20251016.pdf",
+      "emission": "14/10/2025 02:11:30"
+    },
+    {
+      "id": "VEN-20251014-032133",
+      "created_at": "2025-10-14T03:21:33.273502",
+      "quote_id": "COT-20251014-0208",
+      "client": "Silvia",
+      "client_id": null,
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-16",
+      "delivery_time": "02:30",
+      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "address": "",
+      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
+      "distance_km": 7.0,
+      "shipping_enabled": true,
+      "shipping_cost": 60.0,
+      "subtotal": 220.0,
+      "total": 280.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Silvia_20251016.pdf",
+      "emission": "14/10/2025 03:21:33"
+    },
+    {
+      "id": "VEN-20251015-023341",
+      "created_at": "2025-10-15T02:33:41.842689",
+      "quote_id": null,
+      "client": "Elias",
+      "client_id": "CLI-20251014-023430",
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-15",
+      "delivery_time": "02:32",
+      "address_input": "",
+      "address": "",
+      "url": null,
+      "distance_km": 0.0,
+      "shipping_enabled": false,
+      "shipping_cost": 0.0,
+      "subtotal": 1600.0,
+      "total": 1600.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 100,
+          "unit_price": 16.0,
+          "line_total": 1600.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Elias_20251015.pdf",
+      "emission": "15/10/2025 02:33:41"
+    },
+    {
+      "id": "VEN-20251015-023405",
+      "created_at": "2025-10-15T02:34:05.841794",
+      "quote_id": null,
+      "client": "Santiago",
+      "client_id": "CLI-20251014-023357",
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-15",
+      "delivery_time": "02:32",
+      "address_input": "",
+      "address": "",
+      "url": null,
+      "distance_km": 0.0,
+      "shipping_enabled": false,
+      "shipping_cost": 0.0,
+      "subtotal": 5200.0,
+      "total": 5200.0,
+      "items": [
+        {
+          "product": "Bolsones",
+          "quantity": 100,
+          "unit_price": 52.0,
+          "line_total": 5200.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Santiago_20251015.pdf",
+      "emission": "15/10/2025 02:34:05"
+    }
+  ],
+  "clients": [
+    {
+      "nombre": "Silvia",
+      "razon_social": "",
+      "alias": "Silvia",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "Los Heroes",
+      "link": "https://maps.app.goo.gl/H8wABPddtEkXNrMe7",
+      "indicaciones": "Casa de la esquina.",
+      "telefono": "9994117132",
+      "telefono_sec": "",
+      "contacto": "Silvia",
+      "medio": "WhatsApp",
+      "tiene_nevera": false,
+      "capacidad_nevera": "",
+      "permitido_favor": false,
+      "precio_factor": 0.4999999999999996,
+      "id": "CLI-20251014-023112",
+      "created_at": "2025-10-14T02:31:12.659621",
+      "updated_at": "2025-10-14T02:31:12.659621"
+    },
+    {
+      "nombre": "Santiago",
+      "razon_social": "Cuauhtemoc",
+      "alias": "Santiago",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "Miraflores",
+      "link": "https://maps.app.goo.gl/nYTWN3ZEQ8kXBH4e8",
+      "indicaciones": "Fabrica de la esquina, acceder por la calle 61c",
+      "telefono": "9996415912",
+      "telefono_sec": "",
+      "contacto": "",
+      "medio": "WhatsApp",
+      "tiene_nevera": true,
+      "capacidad_nevera": "100",
+      "permitido_favor": true,
+      "precio_factor": 1.2,
+      "id": "CLI-20251014-023357",
+      "created_at": "2025-10-14T02:33:57.058754",
+      "updated_at": "2025-10-14T02:33:57.058754"
+    },
+    {
+      "nombre": "Elias",
+      "razon_social": "",
+      "alias": "Elias",
+      "tipo": "Persona",
+      "tipo_otro": "",
+      "direccion": "",
+      "colonia": "",
+      "link": "",
+      "indicaciones": "",
+      "telefono": "9996415912",
+      "telefono_sec": "",
+      "contacto": "",
+      "medio": "WhatsApp",
+      "tiene_nevera": false,
+      "capacidad_nevera": "",
+      "permitido_favor": true,
+      "precio_factor": 1.0,
+      "id": "CLI-20251014-023430",
+      "created_at": "2025-10-14T02:34:30.907241",
+      "updated_at": "2025-10-14T02:34:30.907241"
+    }
+  ]
+}
