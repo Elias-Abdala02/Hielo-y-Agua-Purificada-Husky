@@ -2,11 +2,25 @@
   "balances": {
     "CLI-20251014-023430": {
       "Bolsas 5 kg": {
-        "quantity": 100.0,
+        "quantity": 110.0,
         "meta": {
           "product_name": "Bolsas 5 kg"
         },
-        "updated_at": "2025-10-15T08:33:42.471981"
+        "updated_at": "2025-10-22T07:04:30.907320"
+      },
+      "Bolsones": {
+        "quantity": 10.0,
+        "meta": {
+          "product_name": "Bolsones"
+        },
+        "updated_at": "2025-10-22T07:04:30.907881"
+      },
+      "Garrafones": {
+        "quantity": 10.0,
+        "meta": {
+          "product_name": "Garrafones"
+        },
+        "updated_at": "2025-10-22T07:04:30.908175"
       }
     },
     "CLI-20251014-023357": {

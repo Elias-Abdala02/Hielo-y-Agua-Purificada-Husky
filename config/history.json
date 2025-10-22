@@ -1,34 +1,5 @@
 {
-  "quotes": [
-    {
-      "id": "COT-20251014-0208",
-      "created_at": "2025-10-14T02:08:14.228574",
-      "client": "Silvia",
-      "delivery_date": "2025-10-16",
-      "delivery_time": "02:30",
-      "address_input": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
-      "address": "",
-      "url": "https://maps.app.goo.gl/dAJTBmUiobepyTBP8",
-      "distance_km": 7.0,
-      "shipping_enabled": true,
-      "shipping_cost": 60.0,
-      "subtotal": 220.0,
-      "total": 280.0,
-      "items": [
-        {
-          "product": "Bolsas 5 kg",
-          "quantity": 10,
-          "unit_price": 22.0,
-          "line_total": 220.0
-        }
-      ],
-      "pdf_path": "/Users/eliasabdala/Desktop/Silvia_20251016.pdf",
-      "sales": [
-        "VEN-20251014-021130",
-        "VEN-20251014-032133"
-      ]
-    }
-  ],
+  "quotes": [],
   "sales": [
     {
       "id": "VEN-20251014-021130",
@@ -151,6 +122,50 @@
       ],
       "pdf_path": "/Users/eliasabdala/Desktop/venta_Santiago_20251015.pdf",
       "emission": "15/10/2025 02:34:05"
+    },
+    {
+      "id": "VEN-20251022-010430",
+      "created_at": "2025-10-22T01:04:30.537921",
+      "quote_id": null,
+      "client": "Elias",
+      "client_id": "CLI-20251014-023430",
+      "client_phone": {
+        "label": "Principal",
+        "number": "9834222630",
+        "include": true
+      },
+      "delivery_date": "2025-10-22",
+      "delivery_time": "01:00",
+      "address_input": "",
+      "address": "",
+      "url": null,
+      "distance_km": 5.0,
+      "shipping_enabled": true,
+      "shipping_cost": 40.0,
+      "subtotal": 950.0,
+      "total": 990.0,
+      "items": [
+        {
+          "product": "Bolsas 5 kg",
+          "quantity": 10,
+          "unit_price": 22.0,
+          "line_total": 220.0
+        },
+        {
+          "product": "Bolsones",
+          "quantity": 10,
+          "unit_price": 63.0,
+          "line_total": 630.0
+        },
+        {
+          "product": "Garrafones",
+          "quantity": 10,
+          "unit_price": 10.0,
+          "line_total": 100.0
+        }
+      ],
+      "pdf_path": "/Users/eliasabdala/Desktop/venta_Elias_20251022.pdf",
+      "emission": "22/10/2025 01:04:30"
     }
   ],
   "clients": [
