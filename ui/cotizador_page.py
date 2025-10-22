@@ -33,7 +33,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QDate, QTime, QTimer, pyqtSignal
 
-from core.pricing import precio_unitario, elegible_envio, costo_envio, TIME_STEP_MIN, get_products
+from core.pricing import precio_unitario, elegible_envio, costo_envio, get_products, get_time_step
 from core.utils import detectar_url
 from core.company import load_company
 from core.pdf import render_quote_pdf
@@ -298,7 +298,7 @@ class CotizadorPage(QWidget):
         new_total = self._total_minutes(t)
         old_total = getattr(self, "_last_minutes", new_total)
         diff = (new_total - old_total + 720) % (24 * 60) - 720
-        step = TIME_STEP_MIN
+        step = get_time_step()
         snapped = (
             ((new_total + step - 1) // step) * step
             if diff >= 0
