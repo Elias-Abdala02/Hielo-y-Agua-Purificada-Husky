@@ -226,6 +226,14 @@ class CotizadorPage(QWidget):
         lbl_history = QLabel("Cotizaciones guardadas")
         lbl_history.setStyleSheet("color:#444;font-weight:bold;")
         history_layout.addWidget(lbl_history)
+
+        search_layout = QHBoxLayout()
+        self.list_search = QLineEdit()
+        self.list_search.setPlaceholderText("Buscar cotización...")
+        self.list_search.textChanged.connect(self._filter_quotes)
+        search_layout.addWidget(self.list_search)
+        history_layout.addLayout(search_layout)
+
         self.list_quotes = QListWidget()
         self.list_quotes.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.list_quotes.setMaximumHeight(220)
@@ -749,6 +757,8 @@ class CotizadorPage(QWidget):
         if not has_selection:
             self.selected_quote_id = None
             self.selected_quote_data = None
+        if hasattr(self, "list_search"):
+            self._filter_quotes(self.list_search.text())
         self._refresh()
 
     def _on_quote_item_clicked(self, item: QListWidgetItem):
@@ -928,3 +938,10 @@ class CotizadorPage(QWidget):
         self.out_total.setText(f"{total:,.2f}")
         if hasattr(self, "btn_generate"):
             self.btn_generate.setEnabled(bool(details))
+
+    def _filter_quotes(self, text: str) -> None:
+        text = (text or '').strip().lower()
+        for i in range(self.list_quotes.count()):
+            item = self.list_quotes.item(i)
+            visible = not text or text in item.text().lower()
+            item.setHidden(not visible)

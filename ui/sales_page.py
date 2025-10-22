@@ -225,6 +225,13 @@ class SalesPage(QWidget):
         lbl_history.setStyleSheet("color:#444;font-weight:bold;")
         history_layout.addWidget(lbl_history)
 
+        search_layout = QHBoxLayout()
+        self.quote_search = QLineEdit()
+        self.quote_search.setPlaceholderText("Buscar cotización...")
+        self.quote_search.textChanged.connect(self._filter_quote_list)
+        search_layout.addWidget(self.quote_search)
+        history_layout.addLayout(search_layout)
+
         self.list_quotes = QListWidget()
         self.list_quotes.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.list_quotes.setMaximumHeight(220)
@@ -511,7 +518,16 @@ class SalesPage(QWidget):
         if selected_item is not None:
             self.list_quotes.setCurrentItem(selected_item)
         self.list_quotes.blockSignals(False)
+        if hasattr(self, "quote_search"):
+            self._filter_quote_list(self.quote_search.text())
         self._refresh()
+
+    def _filter_quote_list(self, text: str) -> None:
+        text = (text or "").strip().lower()
+        for i in range(self.list_quotes.count()):
+            item = self.list_quotes.item(i)
+            visible = not text or text in item.text().lower()
+            item.setHidden(not visible)
 
     def _format_quote_entry(self, quote: Dict[str, Any]) -> str:
         quote_id = quote.get("id") or "—"
