@@ -16,3 +16,6 @@ ENV/
 # Archivos locales
 *.log
 EOF
+
+# Archivos grandes
+*.tar.gz
