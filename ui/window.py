@@ -99,7 +99,6 @@ class Cotizador(QWidget):
         self.btn_menu_company = add_menu_button("Empresa", 8, True)
         self.btn_menu_roles = add_menu_button("Roles", 9, True)
         self.btn_menu_accounts = add_menu_button("Cuentas", 10, True)
-        self.btn_menu_roles = add_menu_button("Roles", 9, True)
 
         self.permission_map = {
             "can_cotizador": (self.btn_menu_cot, 0),
@@ -192,16 +191,6 @@ class Cotizador(QWidget):
         self.company_page = CompanyPage()
         self.company_page.saved.connect(self._on_company_saved)
         self.stack.addWidget(self.company_page)
-
-        # Página 9: Roles
-        from .roles_page import RolesPage
-        self.roles_page = RolesPage()
-        self.stack.addWidget(self.roles_page)
-
-        # Página 10: Cuentas
-        from .accounts_page import AccountsPage
-        self.accounts_page = AccountsPage()
-        self.stack.addWidget(self.accounts_page)
 
         # Página 9: Roles
         from .roles_page import RolesPage
@@ -318,7 +307,8 @@ class Cotizador(QWidget):
             if not allowed and button.isChecked():
                 button.setChecked(False)
             widget = self.stack.widget(index)
-            widget.setVisible(allowed)
+            if not allowed:
+                widget.hide()
             if allowed and first_index is None:
                 first_index = index
         if first_index is not None:

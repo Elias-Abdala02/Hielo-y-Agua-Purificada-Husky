@@ -798,7 +798,7 @@ class SalesPage(QWidget):
             "quote_id": self.selected_quote_id,
             "client": cliente,
             "client_id": self.current_client_id,
-            "client_phone": phone,
+            "client_phone": customer_phone,
             "delivery_date": self.delivery_date.date().toString("yyyy-MM-dd"),
             "delivery_time": self.delivery_time.time().toString("HH:mm"),
             "address_input": direccion,

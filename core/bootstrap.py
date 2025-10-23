@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select, inspect
 
 from .security import hash_password
 
@@ -85,8 +85,22 @@ def ensure_schema() -> None:
             "Base de datos no alcanzable o credenciales inválidas."
         ) from exc
 
+    _ensure_columns()
+
     _verify_app_token()
     _seed_defaults()
+
+
+def _ensure_columns() -> None:
+    inspector = inspect(engine)
+    with engine.connect() as conn:
+        columns = {col['name'] for col in inspector.get_columns('favor_balances')}
+        if 'product_label' not in columns:
+            conn.exec_driver_sql("ALTER TABLE favor_balances ADD COLUMN product_label VARCHAR(255)")
+
+        columns = {col['name'] for col in inspector.get_columns('users')}
+        if 'password_salt' not in columns:
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_salt VARCHAR(64)")
 
 
 def _verify_app_token() -> None:
