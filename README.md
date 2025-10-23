@@ -7,7 +7,7 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 ## 1. Arquitectura general
 
 - **Lenguaje y GUI**: Python 3 + PyQt6. El código se organiza en módulos `ui/` para componentes visuales y `core/` para lógica o servicios.
-- **Persistencia**: Archivos JSON en `config/` (en transición hacia PostgreSQL). La aplicación ya valida la conexión a una instancia de Postgres y se prepara para migrar todos los datos a esa base.
+- **Persistencia**: PostgreSQL (SQLAlchemy). Todos los catálogos, cotizaciones, ventas, inventario y saldos de "hielo a favor" se almacenan en la base; los archivos `config/*.json` ya no se utilizan.
 - **PDF y QR**: `reportlab` para los documentos, `qrcode` + `Pillow` para generar códigos QR, y normalización de buffers para evitar errores con `reportlab`.
 - **Ejecución**: `python main.py` o `make run`. El `Makefile` ofrece también `setup`, `clean` y `package`.
 - **Extensibilidad**: Todas las operaciones se exponen desde `core/records.py`; basta sustituir las funciones de lectura/escritura para migrar a base de datos sin cambiar la UI.
@@ -17,7 +17,7 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 
 - Los servicios de soporte (Postgres + Adminer) se levantan con Docker: `make db-up-dev` crea un contenedor basado en `postgres:latest` y gestiona un volumen persistente.
 - Define en tu `.env` las credenciales (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`) junto con el token `HUSKY_APP_TOKEN`. Ese token se almacena en la tabla `app_settings` y actúa como handshake: si la aplicación y la base no comparten el token, el programa aborta con un mensaje de error.
-- Mientras avanza la migración, la lógica interna sigue leyendo/escribiendo los JSON originales; la conexión a PostgreSQL queda lista para ir moviendo módulos uno a uno.
+- La aplicación puede iniciarse sólo cuando la base está disponible y el token coincide: `make setup` (una vez), `make run` para abrir la GUI.
 
 ---
 
