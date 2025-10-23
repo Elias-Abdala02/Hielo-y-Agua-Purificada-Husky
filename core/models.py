@@ -210,6 +210,7 @@ class FavorBalance(Base):
     product_id = Column(String(64), nullable=False)
     quantity = Column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    meta = Column(Text)
 
     client = relationship("Client")
 
@@ -225,3 +226,37 @@ class CompanyInfo(Base):
     notes = Column(Text)
     custom_fields = Column(Text)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(50), unique=True, nullable=False)
+    can_dashboard = Column(Boolean, default=False, nullable=False)
+    can_cotizador = Column(Boolean, default=False, nullable=False)
+    can_sales = Column(Boolean, default=False, nullable=False)
+    can_calendar = Column(Boolean, default=False, nullable=False)
+    can_clients = Column(Boolean, default=False, nullable=False)
+    can_haf = Column(Boolean, default=False, nullable=False)
+    can_inventory = Column(Boolean, default=False, nullable=False)
+    can_prices = Column(Boolean, default=False, nullable=False)
+    can_company = Column(Boolean, default=False, nullable=False)
+    read_only = Column(Boolean, default=False, nullable=False)
+
+    users = relationship("User", back_populates="role", cascade="all, delete")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    employee_id = Column(String(8), unique=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    must_change_password = Column(Boolean, default=True, nullable=False)
+    role_id = Column(Integer, ForeignKey("roles.id", ondelete="SET NULL"))
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    role = relationship("Role", back_populates="users")

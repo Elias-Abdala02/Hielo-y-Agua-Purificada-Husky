@@ -84,7 +84,7 @@ def set_balance(client_id: str, product_id: str, quantity: float, *, meta: Dict[
             qty = Decimal("0")
         balance.quantity = qty if qty > 0 else Decimal("0")
         if meta:
-            balance.meta = meta
+            balance.meta = json.dumps(meta, ensure_ascii=False)
         balance.updated_at = datetime.utcnow()
 
 
@@ -104,6 +104,7 @@ def bulk_set(client_id: str, mapping: Dict[str, float]) -> None:
                     product_id=product_id,
                     quantity=qty_val if qty_val > 0 else Decimal("0"),
                     updated_at=datetime.utcnow(),
+                    meta=json.dumps({}, ensure_ascii=False),
                 )
             )
 

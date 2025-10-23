@@ -3,6 +3,10 @@ from __future__ import annotations
 import json
 import os
 from decimal import Decimal
+import hashlib
+import secrets
+
+from sqlalchemy import select
 
 from sqlalchemy.exc import OperationalError
 
@@ -14,8 +18,10 @@ from .models import (
     InventoryEntry,
     PriceTier,
     Product,
+    Role,
     ShippingConfig,
     ShippingMinimum,
+    User,
 )
 
 
@@ -165,3 +171,45 @@ def _seed_defaults() -> None:
                     custom_fields=json.dumps(DEFAULT_COMPANY.get("custom_fields", [])),
                 )
             )
+
+        _seed_roles(session)
+
+
+def _hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def _seed_roles(session) -> None:
+    admin_role = session.scalar(select(Role).where(Role.name == "Admin"))
+    if admin_role is None:
+        admin_role = Role(
+            name="Admin",
+            can_dashboard=True,
+            can_cotizador=True,
+            can_sales=True,
+            can_calendar=True,
+            can_clients=True,
+            can_haf=True,
+            can_inventory=True,
+            can_prices=True,
+            can_company=True,
+            read_only=False,
+        )
+        session.add(admin_role)
+        session.flush()
+
+    default_employee = (os.getenv("HUSKY_ADMIN_EMPLOYEE_ID") or "0000ABCD").upper()
+    admin_password = os.getenv("HUSKY_ADMIN_PASSWORD") or "admin"
+    admin_name = os.getenv("HUSKY_ADMIN_NAME") or "Administrador"
+
+    admin_user = session.scalar(select(User).where(User.employee_id == default_employee))
+    if admin_user is None:
+        session.add(
+            User(
+                employee_id=default_employee,
+                name=admin_name,
+                password_hash=_hash_password(admin_password),
+                must_change_password=True,
+                role=admin_role,
+            )
+        )
