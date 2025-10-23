@@ -1,4 +1,6 @@
 # ui/window.py
+from typing import Dict, Any
+
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
@@ -9,10 +11,12 @@ from PyQt6.QtWidgets import (
     QToolButton,
     QStackedWidget,
     QButtonGroup,
+    QApplication,
 )
 from PyQt6.QtCore import Qt, QPropertyAnimation
 
 from core.pricing import refresh_config
+from core import session
 
 SIDEBAR_EXPANDED = 240
 ANIM_MS = 200
@@ -30,11 +34,16 @@ from .dashboard_page import DashboardPage
 
 # ---------- Ventana principal ----------
 class Cotizador(QWidget):
-    def __init__(self):
+    def __init__(self, current_user: Dict[str, Any], login_callback):
         super().__init__()
+        self.current_user = current_user
+        self.login_callback = login_callback
+        self.permission_map: Dict[str, tuple[QPushButton, int]] = {}
         self.setWindowTitle("Cotizador • Hielo Husky")
         self.setMinimumWidth(900)
         self._build_ui()
+        self._apply_permissions()
+        self._update_user_panel()
 
     def _build_ui(self):
         root = QHBoxLayout(self)
@@ -87,6 +96,18 @@ class Cotizador(QWidget):
         self.btn_menu_inventory = add_menu_button("Inventario", 6, True)
         self.btn_menu_prec = add_menu_button("Precios", 7, True)
         self.btn_menu_company = add_menu_button("Empresa", 8, True)
+
+        self.permission_map = {
+            "can_cotizador": (self.btn_menu_cot, 0),
+            "can_dashboard": (self.btn_menu_dashboard, 1),
+            "can_sales": (self.btn_menu_sales, 2),
+            "can_calendar": (self.btn_menu_calendar, 3),
+            "can_clients": (self.btn_menu_clients, 4),
+            "can_haf": (self.btn_menu_haf, 5),
+            "can_inventory": (self.btn_menu_inventory, 6),
+            "can_prices": (self.btn_menu_prec, 7),
+            "can_company": (self.btn_menu_company, 8),
+        }
 
         sb.addStretch(1)
 
@@ -168,8 +189,28 @@ class Cotizador(QWidget):
 
         # Conectar menú → stack
         self.btn_group.idClicked.connect(self.stack.setCurrentIndex)
-        self.btn_menu_dashboard.setChecked(True)
-        self.stack.setCurrentIndex(1)
+
+        # Panel inferior con info de usuario
+        self.user_panel = QFrame()
+        self.user_panel.setStyleSheet("background:#fff;border:1px solid #e0e0e0;border-radius:8px;")
+        up_layout = QVBoxLayout(self.user_panel)
+        up_layout.setContentsMargins(8, 8, 8, 8)
+        up_layout.setSpacing(4)
+
+        self.lbl_user_name = QLabel("")
+        self.lbl_user_name.setStyleSheet("font-weight:bold;")
+        up_layout.addWidget(self.lbl_user_name)
+
+        self.lbl_user_role = QLabel("")
+        self.lbl_user_role.setStyleSheet("color:#666;font-size:11px;")
+        up_layout.addWidget(self.lbl_user_role)
+
+        self.btn_logout = QPushButton("Cerrar sesión")
+        self.btn_logout.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_logout.clicked.connect(self._handle_logout)
+        up_layout.addWidget(self.btn_logout)
+
+        sb.addWidget(self.user_panel)
 
         self._refresh()
 
@@ -235,6 +276,33 @@ class Cotizador(QWidget):
         if hasattr(self, "calendar_page"):
             self.calendar_page.refresh()
 
+    def _update_user_panel(self) -> None:
+        name = self.current_user.get("name", "Usuario")
+        role = self.current_user.get("role", {}).get("name") if self.current_user.get("role") else "Sin rol"
+        self.lbl_user_name.setText(name)
+        self.lbl_user_role.setText(f"Rol: {role}")
+
+    def _apply_permissions(self) -> None:
+        perms = self.current_user.get("permissions", {})
+        first_index = None
+        for key, (button, index) in self.permission_map.items():
+            allowed = perms.get(key, False)
+            button.setVisible(allowed)
+            button.setEnabled(allowed)
+            if not allowed and button.isChecked():
+                button.setChecked(False)
+            widget = self.stack.widget(index)
+            widget.setVisible(allowed)
+            if allowed and first_index is None:
+                first_index = index
+        if first_index is not None:
+            btn = self.btn_group.button(first_index)
+            if btn:
+                btn.setChecked(True)
+            self.stack.setCurrentIndex(first_index)
+        else:
+            self.stack.setCurrentIndex(0)
+
     def _on_quote_saved(self, quote: dict):
         if hasattr(self, "sales_page"):
             self.sales_page.on_quote_saved(quote)
@@ -265,6 +333,16 @@ class Cotizador(QWidget):
             self.sales_page.refresh_clients(select_id=client_id)
         if hasattr(self, "calendar_page"):
             self.calendar_page.refresh()
+
+    def _handle_logout(self) -> None:
+        new_user = self.login_callback(self)
+        if not new_user:
+            return
+        self.current_user = new_user
+        session.set_current_user(new_user)
+        self._apply_permissions()
+        self._update_user_panel()
+        self._refresh()
         if hasattr(self, "favor_page"):
             self.favor_page.reload_data()
         if hasattr(self, "dashboard_page"):

@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 import os
 from decimal import Decimal
-import hashlib
-import secrets
-
 from sqlalchemy import select
+
+from .security import hash_password
 
 from sqlalchemy.exc import OperationalError
 
@@ -175,13 +174,6 @@ def _seed_defaults() -> None:
         _seed_roles(session)
 
 
-def _hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
-    if salt is None:
-        salt = secrets.token_hex(16)
-    hashed = hashlib.sha256((salt + password).encode("utf-8")).hexdigest()
-    return hashed, salt
-
-
 def _seed_roles(session) -> None:
     admin_role = session.scalar(select(Role).where(Role.name == "Admin"))
     if admin_role is None:
@@ -207,7 +199,7 @@ def _seed_roles(session) -> None:
 
     admin_user = session.scalar(select(User).where(User.employee_id == default_employee))
     if admin_user is None:
-        pwd_hash, salt = _hash_password(admin_password)
+        pwd_hash, salt = hash_password(admin_password)
         session.add(
             User(
                 employee_id=default_employee,
@@ -220,7 +212,7 @@ def _seed_roles(session) -> None:
         )
     else:
         if not getattr(admin_user, "password_salt", None):
-            pwd_hash, salt = _hash_password(admin_password)
+            pwd_hash, salt = hash_password(admin_password)
             admin_user.password_hash = pwd_hash
             admin_user.password_salt = salt
             admin_user.must_change_password = True
