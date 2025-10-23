@@ -210,7 +210,7 @@ class FavorBalance(Base):
     product_id = Column(String(64), nullable=False)
     quantity = Column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
-    meta = Column(Text)
+    product_label = Column(String(255))
 
     client = relationship("Client")
 
@@ -254,6 +254,7 @@ class User(Base):
     employee_id = Column(String(8), unique=True, nullable=False)
     name = Column(String(255), nullable=False)
     password_hash = Column(String(255), nullable=False)
+    password_salt = Column(String(64), nullable=False)
     must_change_password = Column(Boolean, default=True, nullable=False)
     role_id = Column(Integer, ForeignKey("roles.id", ondelete="SET NULL"))
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

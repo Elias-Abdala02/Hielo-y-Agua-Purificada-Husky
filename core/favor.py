@@ -14,7 +14,7 @@ def _serialize_balance(balance: FavorBalance) -> Dict[str, Any]:
     return {
         "quantity": float(balance.quantity) if balance.quantity is not None else 0.0,
         "updated_at": balance.updated_at.isoformat() if balance.updated_at else None,
-        "meta": balance.meta or {},
+        "product_label": balance.product_label,
     }
 
 
@@ -57,9 +57,11 @@ def update_balance(client_id: str, product_id: str, delta: float, *, meta: Dict[
         new_qty = balance.quantity + delta_val
         balance.quantity = new_qty if new_qty > 0 else Decimal("0")
         if meta:
-            merged = dict(balance.meta or {})
-            merged.update(meta)
-            balance.meta = merged
+            label = meta.get("product_name") or meta.get("product_label")
+            if label:
+                balance.product_label = label
+        if not balance.product_label:
+            balance.product_label = product_id
         balance.updated_at = datetime.utcnow()
 
 
@@ -84,7 +86,11 @@ def set_balance(client_id: str, product_id: str, quantity: float, *, meta: Dict[
             qty = Decimal("0")
         balance.quantity = qty if qty > 0 else Decimal("0")
         if meta:
-            balance.meta = json.dumps(meta, ensure_ascii=False)
+            label = meta.get("product_name") or meta.get("product_label")
+            if label:
+                balance.product_label = label
+        if not balance.product_label:
+            balance.product_label = product_id
         balance.updated_at = datetime.utcnow()
 
 
@@ -104,7 +110,7 @@ def bulk_set(client_id: str, mapping: Dict[str, float]) -> None:
                     product_id=product_id,
                     quantity=qty_val if qty_val > 0 else Decimal("0"),
                     updated_at=datetime.utcnow(),
-                    meta=json.dumps({}, ensure_ascii=False),
+                    product_label=product_id,
                 )
             )
 
@@ -137,9 +143,8 @@ def clients_with_favor() -> List[str]:
 
 def get_product_label(client_id: str, product_id: str) -> str:
     entry = get_client_balance(client_id).get(product_id, {})
-    meta = entry.get("meta") if isinstance(entry, dict) else {}
-    if isinstance(meta, dict):
-        label = meta.get("product_name")
+    if isinstance(entry, dict):
+        label = entry.get("product_label")
         if label:
-            return str(label)
+            return label
     return product_id
