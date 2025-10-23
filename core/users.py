@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from .db import session_scope
 from .models import Role, User
@@ -58,6 +58,61 @@ def list_roles() -> List[Dict[str, Any]]:
     with session_scope() as session:
         roles = session.scalars(select(Role)).all()
         return [_serialize_role(r) for r in roles]
+
+
+def get_role(role_id: int) -> Optional[Dict[str, Any]]:
+    with session_scope() as session:
+        role = session.get(Role, role_id)
+        return _serialize_role(role) if role else None
+
+
+def create_role(name: str, permissions: Dict[str, bool], *, read_only: bool = False) -> Dict[str, Any]:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("El nombre del rol es obligatorio")
+    with session_scope() as session:
+        if session.scalar(select(Role).where(Role.name == name)):
+            raise ValueError("Ya existe un rol con ese nombre")
+        role = Role(
+            name=name,
+            read_only=read_only,
+            **{key: bool(permissions.get(key, False)) for key in permissions},
+        )
+        session.add(role)
+        session.flush()
+        return _serialize_role(role)
+
+
+def update_role(role_id: int, name: str, permissions: Dict[str, bool], *, read_only: bool | None = None) -> Dict[str, Any]:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("El nombre del rol es obligatorio")
+    with session_scope() as session:
+        role = session.get(Role, role_id)
+        if not role:
+            raise ValueError("Rol no encontrado")
+        if role.name == "Admin" and name != "Admin":
+            raise ValueError("No puedes cambiar el nombre del rol Admin")
+        role.name = name
+        if read_only is not None:
+            role.read_only = read_only
+        for key in permissions:
+            setattr(role, key, bool(permissions.get(key, False)))
+        session.flush()
+        return _serialize_role(role)
+
+
+def delete_role(role_id: int) -> None:
+    with session_scope() as session:
+        role = session.get(Role, role_id)
+        if not role:
+            return
+        if role.name == "Admin":
+            raise ValueError("El rol Admin no puede eliminarse")
+        users_count = session.scalar(select(User).where(User.role_id == role_id).count())
+        if users_count:
+            raise ValueError("Hay cuentas asociadas a este rol")
+        session.delete(role)
 
 
 def get_user(user_id: int) -> Optional[Dict[str, Any]]:
@@ -122,8 +177,8 @@ def create_user(name: str, password: str, role_id: int, *, employee_id: str | No
 
 def list_users() -> List[Dict[str, Any]]:
     with session_scope() as session:
-        users = session.scalars(select(User)).all()
-        return [_serialize_user(u) for u in users]
+        users_list = session.scalars(select(User)).all()
+        return [_serialize_user(u) for u in users_list]
 
 
 def assign_role(user_id: int, role_id: int) -> None:

@@ -30,6 +30,7 @@ from .clients_page import ClientsPage
 from .inventory_page import InventoryPage
 from .favor_page import FavorPage
 from .dashboard_page import DashboardPage
+from .roles_page import RolesPage
 
 
 # ---------- Ventana principal ----------
@@ -96,6 +97,9 @@ class Cotizador(QWidget):
         self.btn_menu_inventory = add_menu_button("Inventario", 6, True)
         self.btn_menu_prec = add_menu_button("Precios", 7, True)
         self.btn_menu_company = add_menu_button("Empresa", 8, True)
+        self.btn_menu_roles = add_menu_button("Roles", 9, True)
+        self.btn_menu_accounts = add_menu_button("Cuentas", 10, True)
+        self.btn_menu_roles = add_menu_button("Roles", 9, True)
 
         self.permission_map = {
             "can_cotizador": (self.btn_menu_cot, 0),
@@ -107,6 +111,8 @@ class Cotizador(QWidget):
             "can_inventory": (self.btn_menu_inventory, 6),
             "can_prices": (self.btn_menu_prec, 7),
             "can_company": (self.btn_menu_company, 8),
+            "can_roles": (self.btn_menu_roles, 9),
+            "can_accounts": (self.btn_menu_accounts, 10),
         }
 
         sb.addStretch(1)
@@ -186,6 +192,26 @@ class Cotizador(QWidget):
         self.company_page = CompanyPage()
         self.company_page.saved.connect(self._on_company_saved)
         self.stack.addWidget(self.company_page)
+
+        # Página 9: Roles
+        from .roles_page import RolesPage
+        self.roles_page = RolesPage()
+        self.stack.addWidget(self.roles_page)
+
+        # Página 10: Cuentas
+        from .accounts_page import AccountsPage
+        self.accounts_page = AccountsPage()
+        self.stack.addWidget(self.accounts_page)
+
+        # Página 9: Roles
+        from .roles_page import RolesPage
+        self.roles_page = RolesPage()
+        self.stack.addWidget(self.roles_page)
+
+        # Página 10: Cuentas
+        from .accounts_page import AccountsPage
+        self.accounts_page = AccountsPage()
+        self.stack.addWidget(self.accounts_page)
 
         # Conectar menú → stack
         self.btn_group.idClicked.connect(self.stack.setCurrentIndex)
