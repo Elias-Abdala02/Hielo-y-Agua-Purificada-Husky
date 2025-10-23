@@ -109,13 +109,10 @@ class Quote(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     client_id = Column(String(64), ForeignKey("clients.id", ondelete="SET NULL"))
-    client_name = Column(String(255))
-    client_phone = Column(String(255))
 
     delivery_date = Column(Date)
     delivery_time = Column(String(10))
     address_input = Column(Text)
-    address = Column(Text)
     url = Column(Text)
     distance_km = Column(Numeric(8, 2))
 
@@ -153,12 +150,9 @@ class Sale(Base):
     quote_id = Column(String(64), ForeignKey("quotes.id", ondelete="SET NULL"))
     client_id = Column(String(64), ForeignKey("clients.id", ondelete="SET NULL"))
 
-    client_name = Column(String(255))
-    client_phone = Column(String(255))
     delivery_date = Column(Date)
     delivery_time = Column(String(10))
     address_input = Column(Text)
-    address = Column(Text)
     url = Column(Text)
     distance_km = Column(Numeric(8, 2))
 
@@ -193,13 +187,14 @@ class InventoryEntry(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     kind = Column(String(16), nullable=False)  # entry / exit
-    product_id = Column(String(64))
-    product_name = Column(String(255), nullable=False)
+    product_id = Column(String(64), ForeignKey("products.id", ondelete="RESTRICT"), nullable=False)
     quantity = Column(Numeric(12, 2), nullable=False)
     source = Column(String(32))  # produced / purchased / etc.
     unit_cost = Column(Numeric(12, 2))
     total_cost = Column(Numeric(12, 2))
     notes = Column(Text)
+
+    product = relationship("Product")
 
 
 class FavorBalance(Base):
@@ -207,12 +202,12 @@ class FavorBalance(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     client_id = Column(String(64), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
-    product_id = Column(String(64), nullable=False)
+    product_id = Column(String(64), ForeignKey("products.id", ondelete="RESTRICT"), nullable=False)
     quantity = Column(Numeric(12, 2), nullable=False, default=Decimal("0"))
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
-    product_label = Column(String(255))
 
     client = relationship("Client")
+    product = relationship("Product")
 
 
 class CompanyInfo(Base):
@@ -221,11 +216,51 @@ class CompanyInfo(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(255), nullable=False)
     address = Column(Text)
-    phones = Column(Text)  # JSON serializado
-    emails = Column(Text)
     notes = Column(Text)
-    custom_fields = Column(Text)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    phones = relationship("CompanyPhone", cascade="all, delete-orphan", back_populates="company")
+    emails = relationship("CompanyEmail", cascade="all, delete-orphan", back_populates="company")
+    custom_fields = relationship("CompanyCustomField", cascade="all, delete-orphan", back_populates="company")
+
+
+class CompanyPhone(Base):
+    __tablename__ = "company_phones"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_id = Column(Integer, ForeignKey("company_info.id", ondelete="CASCADE"), nullable=False)
+    label = Column(String(100))
+    number = Column(String(100), nullable=False)
+    include = Column(Boolean, default=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    company = relationship("CompanyInfo", back_populates="phones")
+
+
+class CompanyEmail(Base):
+    __tablename__ = "company_emails"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_id = Column(Integer, ForeignKey("company_info.id", ondelete="CASCADE"), nullable=False)
+    label = Column(String(100))
+    email = Column(String(255), nullable=False)
+    include = Column(Boolean, default=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    company = relationship("CompanyInfo", back_populates="emails")
+
+
+class CompanyCustomField(Base):
+    __tablename__ = "company_custom_fields"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_id = Column(Integer, ForeignKey("company_info.id", ondelete="CASCADE"), nullable=False)
+    label = Column(String(100))
+    value = Column(Text)
+    include = Column(Boolean, default=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    company = relationship("CompanyInfo", back_populates="custom_fields")
 
 
 class Role(Base):

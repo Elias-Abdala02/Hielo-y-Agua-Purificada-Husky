@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from .db import session_scope
-from .models import CompanyInfo
+from .models import CompanyCustomField, CompanyEmail, CompanyInfo, CompanyPhone
 
 DEFAULTS: Dict[str, Any] = {
     "name": "Hielo Husky",
@@ -33,7 +33,7 @@ def _normalize(data: Dict[str, Any]) -> Dict[str, Any]:
     payload["address"] = str(data.get("address") or "").strip()
     payload["notes"] = str(data.get("notes") or "").strip()
 
-    phones = []
+    phones: List[Dict[str, Any]] = []
     for entry in data.get("phones", []):
         if not isinstance(entry, dict):
             continue
@@ -45,7 +45,7 @@ def _normalize(data: Dict[str, Any]) -> Dict[str, Any]:
         phones.append({"label": label, "number": number, "include": include})
     payload["phones"] = phones or list(DEFAULTS["phones"])
 
-    emails = []
+    emails: List[Dict[str, Any]] = []
     for entry in data.get("emails", []):
         if not isinstance(entry, dict):
             continue
@@ -57,7 +57,7 @@ def _normalize(data: Dict[str, Any]) -> Dict[str, Any]:
         emails.append({"label": label, "email": email_addr, "include": include})
     payload["emails"] = emails or list(DEFAULTS["emails"])
 
-    custom_fields = []
+    custom_fields: List[Dict[str, Any]] = []
     for entry in data.get("custom_fields", []):
         if not isinstance(entry, dict):
             continue
@@ -78,17 +78,50 @@ def load_company() -> Dict[str, Any]:
         return dict(_cache)
 
     with session_scope() as session:
-        company = session.scalar(select(CompanyInfo))
+        company = session.scalar(
+            select(CompanyInfo).options(
+                selectinload(CompanyInfo.phones),
+                selectinload(CompanyInfo.emails),
+                selectinload(CompanyInfo.custom_fields),
+            )
+        )
         if company is None:
             _cache = dict(DEFAULTS)
         else:
+            phones = sorted(company.phones, key=lambda item: item.sort_order if item.sort_order is not None else 0)
+            emails = sorted(company.emails, key=lambda item: item.sort_order if item.sort_order is not None else 0)
+            custom_fields = sorted(
+                company.custom_fields,
+                key=lambda item: item.sort_order if item.sort_order is not None else 0,
+            )
             _cache = {
                 "name": company.name,
                 "address": company.address or "",
-                "phones": json.loads(company.phones or "[]"),
-                "emails": json.loads(company.emails or "[]"),
+                "phones": [
+                    {
+                        "label": phone.label or "",
+                        "number": phone.number,
+                        "include": bool(phone.include),
+                    }
+                    for phone in phones
+                ] or list(DEFAULTS["phones"]),
+                "emails": [
+                    {
+                        "label": email.label or "",
+                        "email": email.email,
+                        "include": bool(email.include),
+                    }
+                    for email in emails
+                ] or list(DEFAULTS["emails"]),
                 "notes": company.notes or "",
-                "custom_fields": json.loads(company.custom_fields or "[]"),
+                "custom_fields": [
+                    {
+                        "label": field.label or "",
+                        "value": field.value or "",
+                        "include": bool(field.include),
+                    }
+                    for field in custom_fields
+                ],
             }
     return dict(_cache)
 
@@ -98,16 +131,52 @@ def save_company(data: Dict[str, Any]) -> None:
     payload = _normalize(data)
 
     with session_scope() as session:
-        company = session.scalar(select(CompanyInfo))
+        company = session.scalar(
+            select(CompanyInfo).options(
+                selectinload(CompanyInfo.phones),
+                selectinload(CompanyInfo.emails),
+                selectinload(CompanyInfo.custom_fields),
+            )
+        )
         if company is None:
             company = CompanyInfo(name=payload["name"])
             session.add(company)
         company.name = payload["name"]
         company.address = payload["address"]
-        company.phones = json.dumps(payload["phones"], ensure_ascii=False)
-        company.emails = json.dumps(payload["emails"], ensure_ascii=False)
         company.notes = payload["notes"]
-        company.custom_fields = json.dumps(payload["custom_fields"], ensure_ascii=False)
+        company.phones.clear()
+        company.emails.clear()
+        company.custom_fields.clear()
+
+        for idx, phone in enumerate(payload["phones"]):
+            company.phones.append(
+                CompanyPhone(
+                    label=phone.get("label") or None,
+                    number=phone.get("number") or "",
+                    include=bool(phone.get("include", False)),
+                    sort_order=idx,
+                )
+            )
+
+        for idx, email in enumerate(payload["emails"]):
+            company.emails.append(
+                CompanyEmail(
+                    label=email.get("label") or None,
+                    email=email.get("email") or "",
+                    include=bool(email.get("include", False)),
+                    sort_order=idx,
+                )
+            )
+
+        for idx, field in enumerate(payload["custom_fields"]):
+            company.custom_fields.append(
+                CompanyCustomField(
+                    label=field.get("label") or None,
+                    value=field.get("value") or None,
+                    include=bool(field.get("include", False)),
+                    sort_order=idx,
+                )
+            )
 
     _cache = dict(payload)
 

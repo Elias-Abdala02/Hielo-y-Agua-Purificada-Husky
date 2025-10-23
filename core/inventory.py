@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 from sqlalchemy import delete, select
 
 from .db import session_scope
-from .models import InventoryEntry
+from .models import InventoryEntry, Product
 
 
 def _parse_datetime(value: Any) -> datetime:
@@ -20,12 +20,14 @@ def _parse_datetime(value: Any) -> datetime:
 
 
 def _serialize_entry(entry: InventoryEntry) -> Dict[str, Any]:
+    product = entry.product
+    product_name = product.name if product else entry.product_id
     return {
         "id": entry.id,
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
         "kind": entry.kind,
         "product_id": entry.product_id,
-        "product_name": entry.product_name,
+        "product_name": product_name,
         "quantity": float(entry.quantity) if entry.quantity is not None else 0.0,
         "source": entry.source,
         "unit_cost": float(entry.unit_cost) if entry.unit_cost is not None else None,
@@ -40,8 +42,8 @@ def add_entry(entry: Dict[str, Any]) -> Dict[str, Any] | None:
     if kind not in {"entry", "exit"}:
         kind = "entry"
 
-    product_name = str(payload.get("product_name") or payload.get("product_id") or "").strip()
-    if not product_name:
+    product_id = str(payload.get("product_id") or "").strip()
+    if not product_id:
         return None
 
     try:
@@ -60,11 +62,13 @@ def add_entry(entry: Dict[str, Any]) -> Dict[str, Any] | None:
     total_cost = unit_cost_dec * quantity if unit_cost_dec is not None else None
 
     with session_scope() as session:
+        product = session.get(Product, product_id)
+        if product is None:
+            return None
         entry = InventoryEntry(
             created_at=_parse_datetime(payload.get("created_at")),
             kind=kind,
-            product_id=payload.get("product_id"),
-            product_name=product_name,
+            product_id=product_id,
             quantity=quantity,
             source=source,
             unit_cost=unit_cost_dec,

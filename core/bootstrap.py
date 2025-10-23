@@ -12,9 +12,10 @@ from sqlalchemy.exc import OperationalError
 from .db import Base, engine, session_scope
 from .models import (
     AppSetting,
+    CompanyCustomField,
+    CompanyEmail,
     CompanyInfo,
-    FavorBalance,
-    InventoryEntry,
+    CompanyPhone,
     PriceTier,
     Product,
     Role,
@@ -93,14 +94,141 @@ def ensure_schema() -> None:
 
 def _ensure_columns() -> None:
     inspector = inspect(engine)
-    with engine.connect() as conn:
-        columns = {col['name'] for col in inspector.get_columns('favor_balances')}
-        if 'product_label' not in columns:
-            conn.exec_driver_sql("ALTER TABLE favor_balances ADD COLUMN product_label VARCHAR(255)")
 
-        columns = {col['name'] for col in inspector.get_columns('users')}
-        if 'password_salt' not in columns:
+    def _columns(table: str) -> set[str]:
+        try:
+            return {col["name"] for col in inspector.get_columns(table)}
+        except Exception:
+            return set()
+
+    def _has_fk(table: str, name: str) -> bool:
+        try:
+            return any(fk["name"] == name for fk in inspector.get_foreign_keys(table))
+        except Exception:
+            return False
+
+    with engine.begin() as conn:
+        # Drop legacy JSON columns and migrate company info data
+        company_cols = _columns("company_info")
+        if {"phones", "emails", "custom_fields"} & company_cols:
+            _migrate_company_info(conn)
+            drop_cols = [col for col in ("phones", "emails", "custom_fields") if col in company_cols]
+            for col in drop_cols:
+                conn.exec_driver_sql(f"ALTER TABLE company_info DROP COLUMN IF EXISTS {col}")
+
+        # Quotes table cleanup
+        quote_cols = _columns("quotes")
+        for col in ("client_name", "client_phone", "address"):
+            if col in quote_cols:
+                conn.exec_driver_sql(f"ALTER TABLE quotes DROP COLUMN IF EXISTS {col}")
+
+        # Sales table cleanup
+        sale_cols = _columns("sales")
+        for col in ("client_name", "client_phone", "address"):
+            if col in sale_cols:
+                conn.exec_driver_sql(f"ALTER TABLE sales DROP COLUMN IF EXISTS {col}")
+
+        # Inventory entries: drop redundant product_name, enforce FK
+        inv_cols = _columns("inventory_entries")
+        if "product_name" in inv_cols:
+            conn.exec_driver_sql("ALTER TABLE inventory_entries DROP COLUMN IF EXISTS product_name")
+        if "inventory_entries" in inspector.get_table_names():
+            conn.exec_driver_sql("DELETE FROM inventory_entries WHERE product_id IS NULL OR product_id = ''")
+            conn.exec_driver_sql(
+                "DELETE FROM inventory_entries "
+                "WHERE product_id IS NOT NULL AND product_id NOT IN (SELECT id FROM products)"
+            )
+            conn.exec_driver_sql("ALTER TABLE inventory_entries ALTER COLUMN product_id SET NOT NULL")
+            if not _has_fk("inventory_entries", "inventory_entries_product_id_fkey"):
+                conn.exec_driver_sql(
+                    "ALTER TABLE inventory_entries "
+                    "ADD CONSTRAINT inventory_entries_product_id_fkey "
+                    "FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT"
+                )
+
+        # Favor balances: drop redundant label, enforce FK
+        favor_cols = _columns("favor_balances")
+        if "product_label" in favor_cols:
+            conn.exec_driver_sql("ALTER TABLE favor_balances DROP COLUMN IF EXISTS product_label")
+        if "favor_balances" in inspector.get_table_names():
+            conn.exec_driver_sql("DELETE FROM favor_balances WHERE product_id IS NULL OR product_id = ''")
+            conn.exec_driver_sql(
+                "DELETE FROM favor_balances "
+                "WHERE product_id IS NOT NULL AND product_id NOT IN (SELECT id FROM products)"
+            )
+            conn.exec_driver_sql("ALTER TABLE favor_balances ALTER COLUMN product_id SET NOT NULL")
+            if not _has_fk("favor_balances", "favor_balances_product_id_fkey"):
+                conn.exec_driver_sql(
+                    "ALTER TABLE favor_balances "
+                    "ADD CONSTRAINT favor_balances_product_id_fkey "
+                    "FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT"
+                )
+
+        # Ensure password_salt exists for legacy databases
+        user_cols = _columns("users")
+        if "password_salt" not in user_cols:
             conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_salt VARCHAR(64)")
+
+    # Refresh inspector after DDL
+    inspector = inspect(engine)
+
+
+def _migrate_company_info(conn) -> None:
+    """Move legacy JSON contact data into normalized tables."""
+    # Avoid re-seeding if data already migrated
+    phones_exists = conn.exec_driver_sql("SELECT 1 FROM company_phones LIMIT 1").first() is not None
+    emails_exists = conn.exec_driver_sql("SELECT 1 FROM company_emails LIMIT 1").first() is not None
+    fields_exists = conn.exec_driver_sql("SELECT 1 FROM company_custom_fields LIMIT 1").first() is not None
+    if phones_exists or emails_exists or fields_exists:
+        return
+
+    result = conn.exec_driver_sql(
+        "SELECT id, COALESCE(phones, '[]') AS phones, "
+        "COALESCE(emails, '[]') AS emails, COALESCE(custom_fields, '[]') AS custom_fields "
+        "FROM company_info"
+    )
+    rows = result.fetchall()
+    for row in rows:
+        company_id = row[0]
+        phones = json.loads(row[1])
+        emails = json.loads(row[2])
+        custom_fields = json.loads(row[3])
+
+        for idx, phone in enumerate(phones):
+            number = (phone.get("number") or "").strip()
+            if not number:
+                continue
+            label = (phone.get("label") or "").strip() or None
+            include = bool(phone.get("include", False))
+            conn.exec_driver_sql(
+                "INSERT INTO company_phones (company_id, label, number, include, sort_order) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (company_id, label, number, include, idx),
+            )
+
+        for idx, email in enumerate(emails):
+            address = (email.get("email") or "").strip()
+            if not address:
+                continue
+            label = (email.get("label") or "").strip() or None
+            include = bool(email.get("include", False))
+            conn.exec_driver_sql(
+                "INSERT INTO company_emails (company_id, label, email, include, sort_order) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (company_id, label, address, include, idx),
+            )
+
+        for idx, field in enumerate(custom_fields):
+            label = (field.get("label") or "").strip()
+            value = (field.get("value") or "").strip()
+            include = bool(field.get("include", False))
+            if not label and not value:
+                continue
+            conn.exec_driver_sql(
+                "INSERT INTO company_custom_fields (company_id, label, value, include, sort_order) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (company_id, label or None, value or None, include, idx),
+            )
 
 
 def _verify_app_token() -> None:
@@ -174,16 +302,57 @@ def _seed_defaults() -> None:
 
         # Información de la empresa
         if not session.query(CompanyInfo.id).first():
-            session.add(
-                CompanyInfo(
-                    name=DEFAULT_COMPANY["name"],
-                    address=DEFAULT_COMPANY.get("address"),
-                    phones=json.dumps(DEFAULT_COMPANY.get("phones", [])),
-                    emails=json.dumps(DEFAULT_COMPANY.get("emails", [])),
-                    notes=DEFAULT_COMPANY.get("notes"),
-                    custom_fields=json.dumps(DEFAULT_COMPANY.get("custom_fields", [])),
-                )
+            company = CompanyInfo(
+                name=DEFAULT_COMPANY["name"],
+                address=DEFAULT_COMPANY.get("address"),
+                notes=DEFAULT_COMPANY.get("notes"),
             )
+            session.add(company)
+            session.flush()
+
+            for idx, phone in enumerate(DEFAULT_COMPANY.get("phones", [])):
+                number = (phone.get("number") or "").strip()
+                if not number:
+                    continue
+                session.add(
+                    CompanyPhone(
+                        company_id=company.id,
+                        label=(phone.get("label") or "").strip() or None,
+                        number=number,
+                        include=bool(phone.get("include", False)),
+                        sort_order=idx,
+                    )
+                )
+
+            for idx, email in enumerate(DEFAULT_COMPANY.get("emails", [])):
+                address = (email.get("email") or "").strip()
+                if not address:
+                    continue
+                session.add(
+                    CompanyEmail(
+                        company_id=company.id,
+                        label=(email.get("label") or "").strip() or None,
+                        email=address,
+                        include=bool(email.get("include", False)),
+                        sort_order=idx,
+                    )
+                )
+
+            for idx, field in enumerate(DEFAULT_COMPANY.get("custom_fields", [])):
+                label = (field.get("label") or "").strip()
+                value = (field.get("value") or "").strip()
+                include = bool(field.get("include", False))
+                if not label and not value:
+                    continue
+                session.add(
+                    CompanyCustomField(
+                        company_id=company.id,
+                        label=label or None,
+                        value=value or None,
+                        include=include,
+                        sort_order=idx,
+                    )
+                )
 
         _seed_roles(session)
 

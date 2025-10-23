@@ -293,8 +293,9 @@ class SalesPage(QWidget):
         details = []
         subtotal = 0.0
         any_eligible = False
+        factor = self._current_price_factor()
         for prod, qty in self.items.items():
-            unit = precio_unitario(prod, qty)
+            unit = precio_unitario(prod, qty) * factor
             line_total = unit * qty
             details.append((prod, qty, unit, line_total))
             subtotal += line_total
@@ -366,6 +367,17 @@ class SalesPage(QWidget):
             return ""
         return str(value).strip()
 
+    def _current_price_factor(self) -> float:
+        if not self.current_client_data:
+            return 1.0
+        try:
+            factor = float(self.current_client_data.get("precio_factor", 1.0) or 1.0)
+        except (TypeError, ValueError):
+            factor = 1.0
+        if factor <= 0:
+            return 1.0
+        return factor
+
     def _load_clients_combo(self, select_id: str | None = None):
         if not hasattr(self, "cb_client"):
             return
@@ -413,6 +425,7 @@ class SalesPage(QWidget):
             if prev_id:
                 self.cliente.clear()
                 self.telefono.clear()
+        self._refresh()
 
     def _add_current_item(self):
         prod = self.producto.currentText()
@@ -456,7 +469,8 @@ class SalesPage(QWidget):
     def _refresh(self):
         prod = self.producto.currentText()
         qty = int(self.cantidad.value())
-        unit = precio_unitario(prod, qty) if prod else 0.0
+        factor = self._current_price_factor()
+        unit = (precio_unitario(prod, qty) * factor) if prod else 0.0
         self.out_unitario.setText(f"{unit:,.2f}")
 
         details, subtotal, can_ship = self._compute_order_details()
@@ -802,7 +816,6 @@ class SalesPage(QWidget):
             "delivery_date": self.delivery_date.date().toString("yyyy-MM-dd"),
             "delivery_time": self.delivery_time.time().toString("HH:mm"),
             "address_input": direccion,
-            "address": direccion_text,
             "url": url,
             "distance_km": dist,
             "shipping_enabled": bool(envio_ok),
@@ -813,10 +826,12 @@ class SalesPage(QWidget):
             "pdf_path": file_path,
             "emission": emission_str,
         }
-        add_sale(sale_record)
-        self._update_favor_balances(sale_record)
+        stored = add_sale(sale_record)
+        self.current_client_id = stored.get("client_id")
+        self.refresh_clients(select_id=self.current_client_id)
+        self._update_favor_balances(stored)
         self._load_quotes_list(select_id=self.selected_quote_id)
-        self.sale_saved.emit(sale_record)
+        self.sale_saved.emit(stored)
 
         QMessageBox.information(self, "Venta registrada", f"Se guardó la nota en:\n{file_path}")
         self._show_status("<small style='color:#0a7'>Venta registrada correctamente.</small>")

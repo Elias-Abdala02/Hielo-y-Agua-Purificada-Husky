@@ -35,7 +35,13 @@ engine = create_engine(
 )
 
 SessionLocal = scoped_session(
-    sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+    sessionmaker(
+        bind=engine,
+        autoflush=False,
+        autocommit=False,
+        future=True,
+        expire_on_commit=False,
+    )
 )
 
 Base = declarative_base()

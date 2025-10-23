@@ -121,7 +121,7 @@ class FavorPage(QWidget):
                 cid = client.get("id")
                 info = self._balances.get(cid, {}).get(key)
                 if info and isinstance(info, dict):
-                    label = info.get("product_label")
+                    label = info.get("product_name")
                     if label:
                         break
             self._product_labels[key] = label or key
@@ -193,7 +193,7 @@ class FavorPage(QWidget):
         balances = get_client_balance(client_id) if client_id else {}
         positive = [(pid, info) for pid, info in balances.items() if (info or {}).get("quantity", 0) > 0]
         for pid, info in positive:
-            label = info.get("product_label") if isinstance(info, dict) else None
+            label = info.get("product_name") if isinstance(info, dict) else None
             if not label:
                 label = self._product_labels.get(pid, pid)
             self.cb_product.addItem(str(label), pid)

@@ -67,18 +67,74 @@ def _serialize_client(client: Client) -> Dict[str, Any]:
     }
 
 
+def _client_display_name(client: Optional[Client]) -> str:
+    if not client:
+        return "Cliente"
+    for attr in ("nombre", "razon_social", "alias"):
+        value = getattr(client, attr, None)
+        if value:
+            return str(value)
+    return client.id or "Cliente"
+
+
+def _client_primary_phone(client: Optional[Client]) -> str:
+    if not client:
+        return ""
+    for attr in ("telefono", "telefono_sec"):
+        value = getattr(client, attr, None)
+        if value:
+            return str(value)
+    return ""
+
+
+def _sanitize_address(raw: Optional[str], url: Optional[str]) -> str:
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    url = (url or "").strip()
+    if url and url in raw:
+        return raw.replace(url, "").strip()
+    return raw
+
+
+def _ensure_client(session, current_id: Optional[str], record: Dict[str, Any], now: datetime) -> str:
+    client_id = record.get("client_id") or current_id
+    if client_id:
+        return client_id
+
+    name = str(record.get("client") or record.get("client_name") or "").strip() or "Cliente único"
+    phone = record.get("client_phone")
+    telefono = str(phone).strip() if isinstance(phone, str) else None
+
+    new_id = f"CLI-{now.strftime('%Y%m%d-%H%M%S')}"
+    client = Client(
+        id=new_id,
+        created_at=now,
+        updated_at=now,
+        nombre=name,
+        telefono=telefono,
+        permitido_favor=False,
+        precio_factor=Decimal("1.00"),
+    )
+    session.add(client)
+    session.flush()
+    return client.id
+
+
 def _serialize_quote(quote: Quote) -> Dict[str, Any]:
+    client = quote.client
+    address_clean = _sanitize_address(quote.address_input, quote.url)
     return {
         "id": quote.id,
         "created_at": quote.created_at.isoformat() if quote.created_at else None,
         "updated_at": quote.updated_at.isoformat() if quote.updated_at else None,
         "client_id": quote.client_id,
-        "client": quote.client_name,
-        "client_phone": quote.client_phone,
+        "client": _client_display_name(client),
+        "client_phone": _client_primary_phone(client),
         "delivery_date": quote.delivery_date.isoformat() if quote.delivery_date else None,
         "delivery_time": quote.delivery_time,
         "address_input": quote.address_input,
-        "address": quote.address,
+        "address": address_clean,
         "url": quote.url,
         "distance_km": float(quote.distance_km) if quote.distance_km is not None else None,
         "shipping_enabled": quote.shipping_enabled,
@@ -100,18 +156,20 @@ def _serialize_quote(quote: Quote) -> Dict[str, Any]:
 
 
 def _serialize_sale(sale: Sale) -> Dict[str, Any]:
+    client = sale.client
+    address_clean = _sanitize_address(sale.address_input, sale.url)
     return {
         "id": sale.id,
         "created_at": sale.created_at.isoformat() if sale.created_at else None,
         "emission": sale.emission,
         "quote_id": sale.quote_id,
         "client_id": sale.client_id,
-        "client": sale.client_name,
-        "client_phone": sale.client_phone,
+        "client": _client_display_name(client),
+        "client_phone": _client_primary_phone(client),
         "delivery_date": sale.delivery_date.isoformat() if sale.delivery_date else None,
         "delivery_time": sale.delivery_time,
         "address_input": sale.address_input,
-        "address": sale.address,
+        "address": address_clean,
         "url": sale.url,
         "distance_km": float(sale.distance_km) if sale.distance_km is not None else None,
         "shipping_enabled": sale.shipping_enabled,
@@ -177,7 +235,11 @@ def get_quotes() -> List[Dict[str, Any]]:
     with session_scope() as session:
         quotes = session.scalars(
             select(Quote)
-            .options(selectinload(Quote.items), selectinload(Quote.sales))
+            .options(
+                selectinload(Quote.items),
+                selectinload(Quote.sales),
+                selectinload(Quote.client),
+            )
             .order_by(Quote.created_at.desc())
         ).all()
         return [_serialize_quote(q) for q in quotes]
@@ -194,13 +256,10 @@ def add_quote(record: Dict[str, Any]) -> Dict[str, Any]:
             quote = Quote(id=quote_id, created_at=_parse_datetime(record.get("created_at")) or now)
             session.add(quote)
         quote.updated_at = now
-        quote.client_id = record.get("client_id")
-        quote.client_name = record.get("client") or record.get("client_name")
-        quote.client_phone = record.get("client_phone")
+        quote.client_id = _ensure_client(session, quote.client_id, record, now)
         quote.delivery_date = _parse_date(record.get("delivery_date"))
         quote.delivery_time = (record.get("delivery_time") or "").strip() or None
         quote.address_input = record.get("address_input")
-        quote.address = record.get("address")
         quote.url = record.get("url")
         quote.distance_km = _decimal(record.get("distance_km"))
         quote.shipping_enabled = bool(record.get("shipping_enabled"))
@@ -243,7 +302,7 @@ def get_sales() -> List[Dict[str, Any]]:
     with session_scope() as session:
         sales = session.scalars(
             select(Sale)
-            .options(selectinload(Sale.items))
+            .options(selectinload(Sale.items), selectinload(Sale.client))
             .order_by(Sale.created_at.desc())
         ).all()
         return [_serialize_sale(s) for s in sales]
@@ -261,13 +320,16 @@ def add_sale(record: Dict[str, Any]) -> Dict[str, Any]:
             session.add(sale)
         sale.emission = record.get("emission")
         sale.quote_id = record.get("quote_id")
-        sale.client_id = record.get("client_id")
-        sale.client_name = record.get("client") or record.get("client_name")
-        sale.client_phone = record.get("client_phone")
+
+        resolved_client_id = record.get("client_id") or sale.client_id
+        if not resolved_client_id and sale.quote_id:
+            linked_quote = session.get(Quote, sale.quote_id)
+            if linked_quote and linked_quote.client_id:
+                resolved_client_id = linked_quote.client_id
+        sale.client_id = _ensure_client(session, resolved_client_id, record, now)
         sale.delivery_date = _parse_date(record.get("delivery_date"))
         sale.delivery_time = (record.get("delivery_time") or "").strip() or None
         sale.address_input = record.get("address_input")
-        sale.address = record.get("address")
         sale.url = record.get("url")
         sale.distance_km = _decimal(record.get("distance_km"))
         sale.shipping_enabled = bool(record.get("shipping_enabled"))

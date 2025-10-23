@@ -29,7 +29,7 @@ def compute_dashboard_metrics(reference: datetime | None = None) -> Dict[str, An
     with session_scope() as session:
         sales = session.scalars(
             select(Sale)
-            .options(selectinload(Sale.items))
+            .options(selectinload(Sale.items), selectinload(Sale.client))
         ).all()
         clients = session.scalars(select(Client)).all()
         inventory = session.scalars(select(InventoryEntry)).all()
@@ -67,7 +67,7 @@ def compute_dashboard_metrics(reference: datetime | None = None) -> Dict[str, An
 
         evolution_map[created_day] += total_val
 
-        client_id = sale.client_id or sale.client_name or f"anon_{sale.id}"
+        client_id = sale.client_id or f"anon_{sale.id}"
         unique_clients.add(str(client_id))
         sales_by_client[str(client_id)].append(created_dt)
 

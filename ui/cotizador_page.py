@@ -317,8 +317,9 @@ class CotizadorPage(QWidget):
         details = []
         subtotal = 0.0
         any_eligible = False
+        factor = self._current_price_factor()
         for prod, qty in self.items.items():
-            unit = precio_unitario(prod, qty)
+            unit = precio_unitario(prod, qty) * factor
             line_total = unit * qty
             details.append((prod, qty, unit, line_total))
             subtotal += line_total
@@ -403,6 +404,17 @@ class CotizadorPage(QWidget):
                     return normalized
             return ""
         return str(value).strip()
+
+    def _current_price_factor(self) -> float:
+        if not self.current_client_data:
+            return 1.0
+        try:
+            factor = float(self.current_client_data.get("precio_factor", 1.0) or 1.0)
+        except (TypeError, ValueError):
+            factor = 1.0
+        if factor <= 0:
+            return 1.0
+        return factor
 
     def _resolve_client_phone(self) -> str:
         typed = self._normalize_phone(self.telefono.text())
@@ -698,7 +710,6 @@ class CotizadorPage(QWidget):
             "delivery_date": self.fecha_entrega.date().toString("yyyy-MM-dd"),
             "delivery_time": self.hora_entrega.time().toString("HH:mm"),
             "address_input": direccion,
-            "address": direccion_text,
             "url": url,
             "distance_km": dist,
             "shipping_enabled": bool(envio_ok),
@@ -709,11 +720,14 @@ class CotizadorPage(QWidget):
             "pdf_path": file_path,
             "sales": [],
         }
-        add_quote(quote_record)
-        self.selected_quote_id = quote_record["id"]
-        self.selected_quote_data = quote_record
-        self._load_quotes_list(select_id=quote_record["id"])
-        self.quote_saved.emit(quote_record)
+        stored = add_quote(quote_record)
+        self.current_client_id = stored.get("client_id")
+        if hasattr(self, "cb_client"):
+            self._load_clients_combo(select_id=self.current_client_id)
+        self.selected_quote_id = stored["id"]
+        self.selected_quote_data = stored
+        self._load_quotes_list(select_id=stored["id"])
+        self.quote_saved.emit(stored)
 
         QMessageBox.information(self, "Cotización generada", f"Se guardó la cotización en:\n{file_path}")
         self._show_status(
@@ -883,7 +897,6 @@ class CotizadorPage(QWidget):
                 "delivery_date": self.fecha_entrega.date().toString("yyyy-MM-dd"),
                 "delivery_time": self.hora_entrega.time().toString("HH:mm"),
                 "address_input": direccion,
-                "address": direccion_text,
                 "url": url,
                 "distance_km": dist,
                 "shipping_enabled": bool(envio_ok),
@@ -895,12 +908,15 @@ class CotizadorPage(QWidget):
             }
         )
         existing.setdefault("sales", self.selected_quote_data.get("sales", []))
-        add_quote(existing)
-        self.selected_quote_data = existing
-        self.selected_quote_id = existing.get("id")
+        stored = add_quote(existing)
+        self.current_client_id = stored.get("client_id")
+        if hasattr(self, "cb_client"):
+            self._load_clients_combo(select_id=self.current_client_id)
+        self.selected_quote_data = stored
+        self.selected_quote_id = stored.get("id")
         self._load_quotes_list(select_id=self.selected_quote_id)
         self._show_status("<small style='color:#0a7'>Cotización actualizada.</small>")
-        self.quote_saved.emit(existing)
+        self.quote_saved.emit(stored)
 
     def _delete_selected_quote(self):
         if not self.selected_quote_id:
@@ -921,7 +937,8 @@ class CotizadorPage(QWidget):
     def _refresh(self):
         prod = self.producto.currentText()
         qty = int(self.cantidad.value())
-        p_unit = precio_unitario(prod, qty) if prod else 0.0
+        factor = self._current_price_factor()
+        p_unit = (precio_unitario(prod, qty) * factor) if prod else 0.0
         self.out_unitario.setText(f"{p_unit:,.2f}")
 
         details, subtotal, can_ship = self._compute_order_details()
