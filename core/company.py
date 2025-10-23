@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
-from typing import Any, Dict, List
+from typing import Any, Dict
 
-CONFIG_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config")
-CONFIG_PATH = os.path.join(CONFIG_DIR, "company.json")
+from sqlalchemy import select
+
+from .db import session_scope
+from .models import CompanyInfo
 
 DEFAULTS: Dict[str, Any] = {
     "name": "Hielo Husky",
@@ -24,59 +24,38 @@ DEFAULTS: Dict[str, Any] = {
 _cache: Dict[str, Any] | None = None
 
 
-def _ensure_dir() -> None:
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-
-
-def _normalize_entry(entry: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
-    data = {}
-    for key in keys:
-        value = entry.get(key, "")
-        if not isinstance(value, str):
-            value = str(value or "")
-        data[key] = value.strip()
-    include = entry.get("include", False)
-    data["include"] = bool(include)
-    label = data.get("label", "")
-    value_key = next((k for k in keys if k != "label"), None)
-    if value_key and not data.get(value_key):
-        data["include"] = False
-    if not label:
-        data.pop("label", None)
-    return data
-
-
-def _validate(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Coerce and sanitize data structure for company configuration."""
-    result: Dict[str, Any] = dict(DEFAULTS)
-
+def _normalize(data: Dict[str, Any]) -> Dict[str, Any]:
+    payload = dict(DEFAULTS)
     if not isinstance(data, dict):
-        return result
+        return payload
 
-    if "name" in data:
-        result["name"] = str(data.get("name") or "").strip()
-    if "address" in data:
-        result["address"] = str(data.get("address") or "").strip()
-    if "notes" in data:
-        result["notes"] = str(data.get("notes") or "").strip()
+    payload["name"] = str(data.get("name") or payload["name"]).strip()
+    payload["address"] = str(data.get("address") or "").strip()
+    payload["notes"] = str(data.get("notes") or "").strip()
 
     phones = []
     for entry in data.get("phones", []):
         if not isinstance(entry, dict):
             continue
-        normalized = _normalize_entry(entry, ["label", "number"])
-        if normalized.get("number"):
-            phones.append(normalized)
-    result["phones"] = phones or list(DEFAULTS["phones"])
+        number = str(entry.get("number") or "").strip()
+        label = str(entry.get("label") or "").strip()
+        include = bool(entry.get("include", False)) and bool(number)
+        if not number:
+            continue
+        phones.append({"label": label, "number": number, "include": include})
+    payload["phones"] = phones or list(DEFAULTS["phones"])
 
     emails = []
     for entry in data.get("emails", []):
         if not isinstance(entry, dict):
             continue
-        normalized = _normalize_entry(entry, ["label", "email"])
-        if normalized.get("email"):
-            emails.append(normalized)
-    result["emails"] = emails or list(DEFAULTS["emails"])
+        email_addr = str(entry.get("email") or "").strip()
+        label = str(entry.get("label") or "").strip()
+        include = bool(entry.get("include", False)) and bool(email_addr)
+        if not email_addr:
+            continue
+        emails.append({"label": label, "email": email_addr, "include": include})
+    payload["emails"] = emails or list(DEFAULTS["emails"])
 
     custom_fields = []
     for entry in data.get("custom_fields", []):
@@ -88,49 +67,54 @@ def _validate(data: Dict[str, Any]) -> Dict[str, Any]:
         if not label and not value:
             continue
         custom_fields.append({"label": label, "value": value, "include": include})
-    result["custom_fields"] = custom_fields
+    payload["custom_fields"] = custom_fields
 
-    return result
+    return payload
 
 
 def load_company() -> Dict[str, Any]:
     global _cache
     if _cache is not None:
         return dict(_cache)
-    _ensure_dir()
-    if not os.path.exists(CONFIG_PATH):
-        save_company(DEFAULTS)
-        _cache = dict(DEFAULTS)
-        return dict(_cache)
-    try:
-        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        _cache = _validate(data)
-    except Exception:
-        _cache = dict(DEFAULTS)
+
+    with session_scope() as session:
+        company = session.scalar(select(CompanyInfo))
+        if company is None:
+            _cache = dict(DEFAULTS)
+        else:
+            _cache = {
+                "name": company.name,
+                "address": company.address or "",
+                "phones": json.loads(company.phones or "[]"),
+                "emails": json.loads(company.emails or "[]"),
+                "notes": company.notes or "",
+                "custom_fields": json.loads(company.custom_fields or "[]"),
+            }
     return dict(_cache)
 
 
 def save_company(data: Dict[str, Any]) -> None:
     global _cache
-    _ensure_dir()
-    valid = _validate(data)
-    fd, tmp_path = tempfile.mkstemp(prefix="company_", suffix=".json", dir=CONFIG_DIR)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(valid, fh, indent=2, ensure_ascii=False)
-        os.replace(tmp_path, CONFIG_PATH)
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-    _cache = dict(valid)
+    payload = _normalize(data)
+
+    with session_scope() as session:
+        company = session.scalar(select(CompanyInfo))
+        if company is None:
+            company = CompanyInfo(name=payload["name"])
+            session.add(company)
+        company.name = payload["name"]
+        company.address = payload["address"]
+        company.phones = json.dumps(payload["phones"], ensure_ascii=False)
+        company.emails = json.dumps(payload["emails"], ensure_ascii=False)
+        company.notes = payload["notes"]
+        company.custom_fields = json.dumps(payload["custom_fields"], ensure_ascii=False)
+
+    _cache = dict(payload)
 
 
 def refresh_company(new_data: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    """Recarga los datos desde disco y actualiza caché."""
     global _cache
     if new_data is not None:
-        _cache = _validate(new_data)
-    else:
-        _cache = load_company()
-    return dict(_cache)
+        save_company(new_data)
+        return dict(_cache)
+    return load_company()

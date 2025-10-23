@@ -1,4 +1,3 @@
-# core/pricing.py
 from __future__ import annotations
 
 import math
@@ -6,19 +5,26 @@ from typing import Dict, Any, List, Optional
 
 from core.storage import get_time_step_minutes, load_pricing
 
-_config: Dict[str, Any] = load_pricing()
+_config: Dict[str, Any] | None = None
 
-
-def refresh_config(new_conf: Dict[str, Any] | None = None) -> None:
+def refresh_config(new_conf: Dict[str, Any] | None = None):
     """Permite recargar la configuración después de guardar desde la UI."""
     global _config
-    _config = new_conf if new_conf is not None else load_pricing()
+    _config = new_conf
+
+
+def _config_data() -> Dict[str, Any]:
+    global _config
+    if _config is None:
+        _config = load_pricing()
+    return _config
 
 
 # ---- Getters ----
 
 def get_products() -> List[Dict[str, Any]]:
-    return [p for p in _config["products"] if p.get("enabled", True)]
+    data = _config_data()
+    return [p for p in data["products"] if p.get("enabled", True)]
 
 
 def get_product_by_name(name: str) -> Optional[Dict[str, Any]]:
@@ -29,7 +35,8 @@ def get_product_by_name(name: str) -> Optional[Dict[str, Any]]:
 
 
 def get_shipping_rules() -> Dict[str, Any]:
-    return dict(_config["shipping"])
+    data = _config_data()
+    return dict(data["shipping"])
 
 
 def get_time_step() -> int:
@@ -53,16 +60,18 @@ def elegible_envio(producto: str, cantidad: int) -> bool:
     if not p:
         return False
     pid = p["id"]
-    min_map = _config["shipping"].get("min_for_delivery", {})
+    data = _config_data()
+    min_map = data["shipping"].get("min_for_delivery", {})
     min_req = int(min_map.get(pid, 0))
     return cantidad >= min_req
 
 
 def costo_envio(dist_km: float) -> float:
-    s = _config["shipping"]
-    flat = float(s["flat_rate"]) if s else 0.0
-    until = float(s["flat_until_km"]) if s else 0.0
-    extra = float(s["extra_per_km"]) if s else 0.0
+    data = _config_data()
+    s = data["shipping"]
+    flat = float(s["flat_rate"])
+    until = float(s["flat_until_km"])
+    extra = float(s["extra_per_km"])
     if dist_km <= 0:
         return 0.0
     if dist_km <= until:
