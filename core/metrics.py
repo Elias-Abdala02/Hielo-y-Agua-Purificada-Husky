@@ -79,10 +79,16 @@ def compute_dashboard_metrics(reference: datetime | None = None) -> Dict[str, An
             product_counts[pid] += qty
             product_labels[pid] = item.product
 
-        zone = sale.address or ''
         client_ref = clients_by_id.get(sale.client_id)
+        zone = ""
         if client_ref and client_ref.colonia:
-            zone = client_ref.colonia
+            zone = (client_ref.colonia or "").strip()
+        elif sale.address_input:
+            zone = sale.address_input.strip()
+        elif sale.url:
+            zone = sale.url.strip()
+        if not zone:
+            zone = "Sin zona"
         zone_totals[zone or 'Sin zona'] += total_val
 
         status = (sale.status or '').lower()

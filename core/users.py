@@ -121,6 +121,15 @@ def get_user(user_id: int) -> Optional[Dict[str, Any]]:
         return _serialize_user(user) if user else None
 
 
+def get_user_by_employee(employee_id: str) -> Optional[Dict[str, Any]]:
+    employee_id = (employee_id or "").strip().upper()
+    if not employee_id:
+        return None
+    with session_scope() as session:
+        user = session.scalar(select(User).where(User.employee_id == employee_id))
+        return _serialize_user(user) if user else None
+
+
 def authenticate(employee_id: str, password: str) -> Optional[Dict[str, Any]]:
     employee_id = (employee_id or "").strip().upper()
     if not employee_id or not password:
