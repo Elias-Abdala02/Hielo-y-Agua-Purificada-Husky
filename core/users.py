@@ -19,12 +19,14 @@ def _serialize_role(role: Role) -> Dict[str, Any]:
             "can_cotizador": role.can_cotizador,
             "can_sales": role.can_sales,
             "can_calendar": role.can_calendar,
-            "can_clients": role.can_clients,
-            "can_haf": role.can_haf,
-            "can_inventory": role.can_inventory,
-            "can_prices": role.can_prices,
-            "can_company": role.can_company,
-        },
+        "can_clients": role.can_clients,
+        "can_haf": role.can_haf,
+        "can_inventory": role.can_inventory,
+        "can_prices": role.can_prices,
+        "can_company": role.can_company,
+        "can_roles": role.can_roles,
+        "can_accounts": role.can_accounts,
+    },
         "read_only": role.read_only,
     }
 
@@ -42,6 +44,8 @@ def _serialize_user(user: User) -> Dict[str, Any]:
         "can_inventory",
         "can_prices",
         "can_company",
+        "can_roles",
+        "can_accounts",
     ]}
     return {
         "id": user.id,
@@ -52,6 +56,14 @@ def _serialize_user(user: User) -> Dict[str, Any]:
         "permissions": permissions,
         "read_only": role.read_only if role else False,
     }
+
+
+def _generate_employee_id(session) -> str:
+    while True:
+        candidate = secrets.token_hex(4).upper()
+        exists = session.scalar(select(User.id).where(User.employee_id == candidate))
+        if not exists:
+            return candidate
 
 
 def list_roles() -> List[Dict[str, Any]]:
@@ -163,10 +175,16 @@ def create_user(name: str, password: str, role_id: int, *, employee_id: str | No
     ok, message = validate_password_strength(password)
     if not ok:
         raise ValueError(message)
-    employee_id = (employee_id or secrets.token_hex(4).upper())
     with session_scope() as session:
-        if session.scalar(select(User).where(User.employee_id == employee_id)):
-            raise ValueError("El ID de empleado ya existe")
+        if employee_id:
+            employee_id = employee_id.strip().upper()
+            if not employee_id:
+                employee_id = _generate_employee_id(session)
+            elif session.scalar(select(User.id).where(User.employee_id == employee_id)):
+                raise ValueError("El ID de empleado ya existe")
+        else:
+            employee_id = _generate_employee_id(session)
+
         role = session.get(Role, role_id)
         if not role:
             raise ValueError("Rol no encontrado")

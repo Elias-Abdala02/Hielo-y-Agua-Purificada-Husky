@@ -28,7 +28,7 @@ class AccountsPage(QWidget):
         self._roles: list[Dict[str, Any]] = []
         self._current_user_id: int | None = None
         self._build_ui()
-        self.reload_data()
+        self.reload_data(select_user_id=self._current_user_id)
 
     def _build_ui(self) -> None:
         layout = QHBoxLayout(self)
@@ -48,8 +48,8 @@ class AccountsPage(QWidget):
         form.addRow("Nombre", self.edit_name)
 
         self.edit_employee = QLineEdit()
-        self.edit_employee.setPlaceholderText("ID hex (8 caracteres)")
-        self.edit_employee.setMaxLength(8)
+        self.edit_employee.setPlaceholderText("Se generará automáticamente al crear la cuenta")
+        self.edit_employee.setReadOnly(True)
         form.addRow("ID empleado", self.edit_employee)
 
         self.combo_role = QComboBox()
@@ -76,7 +76,7 @@ class AccountsPage(QWidget):
 
         layout.addWidget(form_widget, 1)
 
-    def reload_data(self) -> None:
+    def reload_data(self, *, select_user_id: int | None = None, select_employee_id: str | None = None) -> None:
         self._users = users.list_users()
         self._roles = users.list_roles()
         self.combo_role.clear()
@@ -84,13 +84,24 @@ class AccountsPage(QWidget):
             self.combo_role.addItem(role["name"], role["id"])
         self.list_users.blockSignals(True)
         self.list_users.clear()
+        selected_item = None
         for user in self._users:
             item = QListWidgetItem(f"{user['employee_id']} – {user['name']}")
             item.setData(Qt.ItemDataRole.UserRole, user)
             self.list_users.addItem(item)
+            if select_user_id is not None and user["id"] == select_user_id:
+                selected_item = item
+            elif select_employee_id is not None and user["employee_id"] == select_employee_id:
+                selected_item = item
         self.list_users.blockSignals(False)
         self._current_user_id = None
-        self.list_users.setCurrentRow(0)
+        if selected_item is not None:
+            row = self.list_users.row(selected_item)
+            self.list_users.setCurrentRow(row)
+        elif self.list_users.count() > 0:
+            self.list_users.setCurrentRow(0)
+        else:
+            self._on_selection_changed()
 
     def _on_selection_changed(self) -> None:
         item = self.list_users.currentItem()
@@ -99,6 +110,7 @@ class AccountsPage(QWidget):
             self._current_user_id = None
             self.edit_name.clear()
             self.edit_employee.clear()
+            self.edit_employee.setPlaceholderText("Se generará automáticamente al crear la cuenta")
             self.combo_role.setCurrentIndex(-1)
             self.edit_password.clear()
             self.btn_reset_password.setEnabled(False)
@@ -106,7 +118,6 @@ class AccountsPage(QWidget):
         self._current_user_id = user["id"]
         self.edit_name.setText(user.get("name", ""))
         self.edit_employee.setText(user.get("employee_id", ""))
-        self.edit_employee.setEnabled(False)
         self.edit_password.clear()
         role = user.get("role")
         if role:
@@ -133,24 +144,33 @@ class AccountsPage(QWidget):
             return
 
         if self._current_user_id is None:
-            employee_id = (self.edit_employee.text() or "").strip().upper()
             password = self.edit_password.text()
+            if not password:
+                QMessageBox.warning(self, "Error", "La contraseña es obligatoria.")
+                return
             try:
-                user = users.create_user(name, password, role_id, employee_id=employee_id or None, must_change=True)
+                user = users.create_user(name, password, role_id, employee_id=None, must_change=True)
             except ValueError as err:
                 QMessageBox.warning(self, "Error", str(err))
                 return
+            QMessageBox.information(
+                self,
+                "Cuenta creada",
+                f"Se creó la cuenta para {user['name']}.\nID asignado: {user['employee_id']}",
+            )
+            self.edit_password.clear()
+            self.reload_data(select_employee_id=user["employee_id"])
         else:
             self.btn_reset_password.setEnabled(True)
             users.assign_role(self._current_user_id, role_id)
             QMessageBox.information(self, "Rol asignado", "Se actualizó el rol del usuario")
-        self.reload_data()
+            self.reload_data(select_user_id=self._current_user_id)
 
     def _new_user(self) -> None:
         self._current_user_id = None
         self.edit_name.clear()
         self.edit_employee.clear()
-        self.edit_employee.setEnabled(True)
+        self.edit_employee.setPlaceholderText("Se generará automáticamente al crear la cuenta")
         self.edit_password.clear()
         self.combo_role.setCurrentIndex(0 if self.combo_role.count() > 0 else -1)
         self.btn_reset_password.setEnabled(False)

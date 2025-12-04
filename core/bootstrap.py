@@ -169,6 +169,13 @@ def _ensure_columns() -> None:
         if "password_salt" not in user_cols:
             conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_salt VARCHAR(64)")
 
+        # Ensure new role permission columns exist
+        role_cols = _columns("roles")
+        if "can_roles" not in role_cols:
+            conn.exec_driver_sql("ALTER TABLE roles ADD COLUMN can_roles BOOLEAN NOT NULL DEFAULT FALSE")
+        if "can_accounts" not in role_cols:
+            conn.exec_driver_sql("ALTER TABLE roles ADD COLUMN can_accounts BOOLEAN NOT NULL DEFAULT FALSE")
+
     # Refresh inspector after DDL
     inspector = inspect(engine)
 
@@ -371,10 +378,25 @@ def _seed_roles(session) -> None:
             can_inventory=True,
             can_prices=True,
             can_company=True,
+            can_roles=True,
+            can_accounts=True,
             read_only=False,
         )
         session.add(admin_role)
         session.flush()
+    else:
+        # Ensure admin role has full permissions if columns were added después
+        admin_role.can_dashboard = True
+        admin_role.can_cotizador = True
+        admin_role.can_sales = True
+        admin_role.can_calendar = True
+        admin_role.can_clients = True
+        admin_role.can_haf = True
+        admin_role.can_inventory = True
+        admin_role.can_prices = True
+        admin_role.can_company = True
+        admin_role.can_roles = True
+        admin_role.can_accounts = True
 
     default_employee = (os.getenv("HUSKY_ADMIN_EMPLOYEE_ID") or "0000ABCD").upper()
     admin_password = os.getenv("HUSKY_ADMIN_PASSWORD") or "admin"

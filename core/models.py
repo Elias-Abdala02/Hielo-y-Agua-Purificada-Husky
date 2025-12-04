@@ -277,6 +277,8 @@ class Role(Base):
     can_inventory = Column(Boolean, default=False, nullable=False)
     can_prices = Column(Boolean, default=False, nullable=False)
     can_company = Column(Boolean, default=False, nullable=False)
+    can_roles = Column(Boolean, default=False, nullable=False)
+    can_accounts = Column(Boolean, default=False, nullable=False)
     read_only = Column(Boolean, default=False, nullable=False)
 
     users = relationship("User", back_populates="role", cascade="all, delete")
