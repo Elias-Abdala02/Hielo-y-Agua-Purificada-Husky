@@ -399,10 +399,16 @@ def _seed_roles(session) -> None:
         admin_role.can_accounts = True
 
     default_employee = (os.getenv("HUSKY_ADMIN_EMPLOYEE_ID") or "0000ABCD").upper()
-    admin_password = os.getenv("HUSKY_ADMIN_PASSWORD") or "admin"
+    admin_password = os.getenv("HUSKY_ADMIN_PASSWORD")
     admin_name = os.getenv("HUSKY_ADMIN_NAME") or "Administrador"
 
     admin_user = session.scalar(select(User).where(User.employee_id == default_employee))
+    if admin_user is None or not admin_user.password_salt:
+        if not admin_password:
+            raise DatabaseInitializationError(
+                "Configura HUSKY_ADMIN_PASSWORD antes de crear el administrador inicial."
+            )
+
     if admin_user is None:
         pwd_hash, salt = hash_password(admin_password)
         session.add(

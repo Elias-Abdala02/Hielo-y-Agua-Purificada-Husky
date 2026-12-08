@@ -3,13 +3,17 @@ VENV ?= venv
 PYTHON_BIN := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 COMPOSE_FILE := docker-compose.yml
+COMPOSE ?= docker compose
 
 POSTGRES_USER ?= husky
 POSTGRES_DB ?= huskydb
 PROJECT_DEV ?= husky-dev
 PROJECT_PROD ?= husky-prod
 
-.PHONY: setup run clean package db-up-dev db-down-dev db-logs-dev db-shell-dev db-up-prod db-down-prod db-logs-prod db-shell-prod
+.PHONY: configure setup run clean package db-up-dev db-down-dev db-logs-dev db-shell-dev db-up-prod db-down-prod db-logs-prod db-shell-prod
+
+configure:
+	$(PYTHON) setup_env.py
 
 setup:
 	$(PYTHON) -m venv $(VENV)
@@ -34,28 +38,28 @@ package:
 
 # --- Docker helpers ---
 
-db-up-dev:
-	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_FILE) up --build -d
+db-up-dev: configure
+	$(COMPOSE) -p $(PROJECT_DEV) -f $(COMPOSE_FILE) up --build -d
 
 db-down-dev:
-	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_FILE) down
+	$(COMPOSE) -p $(PROJECT_DEV) -f $(COMPOSE_FILE) down
 
 db-logs-dev:
-	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_FILE) logs -f
+	$(COMPOSE) -p $(PROJECT_DEV) -f $(COMPOSE_FILE) logs -f
 
 db-shell-dev:
-	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_FILE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
+	$(COMPOSE) -p $(PROJECT_DEV) -f $(COMPOSE_FILE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 
 # Targets para un entorno adicional (ej. producción)
 
-db-up-prod:
-	docker compose -p $(PROJECT_PROD) -f $(COMPOSE_FILE) up --build -d
+db-up-prod: configure
+	$(COMPOSE) -p $(PROJECT_PROD) -f $(COMPOSE_FILE) up --build -d
 
 db-down-prod:
-	docker compose -p $(PROJECT_PROD) -f $(COMPOSE_FILE) down
+	$(COMPOSE) -p $(PROJECT_PROD) -f $(COMPOSE_FILE) down
 
 db-logs-prod:
-	docker compose -p $(PROJECT_PROD) -f $(COMPOSE_FILE) logs -f
+	$(COMPOSE) -p $(PROJECT_PROD) -f $(COMPOSE_FILE) logs -f
 
 db-shell-prod:
-	docker compose -p $(PROJECT_PROD) -f $(COMPOSE_FILE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
+	$(COMPOSE) -p $(PROJECT_PROD) -f $(COMPOSE_FILE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)

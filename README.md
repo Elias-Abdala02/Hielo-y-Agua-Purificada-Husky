@@ -15,10 +15,10 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 
 ### 1.1 Entorno de base de datos
 
-- Los servicios de soporte (Postgres + Adminer) se levantan con Docker: `make db-up-dev` crea un contenedor basado en `postgres:latest` y gestiona un volumen persistente.
-- Define en tu `.env` las credenciales (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`) junto con el token `HUSKY_APP_TOKEN`. Ese token se almacena en la tabla `app_settings` y actúa como handshake: si la aplicación y la base no comparten el token, el programa aborta con un mensaje de error.
-- Opcionalmente puedes establecer `HUSKY_ADMIN_PASSWORD`, `HUSKY_ADMIN_EMPLOYEE_ID` y `HUSKY_ADMIN_NAME` para controlar la cuenta `admin` inicial (se crea con acceso completo y se fuerza a cambiar contraseña). Si no se indican, se usa una contraseña temporal `admin` y el ID `0000ABCD`.
-- La aplicación puede iniciarse sólo cuando la base está disponible y el token coincide: `make setup` (una vez), `make run` para abrir la GUI.
+- Para una instalación nueva, ejecuta `make db-up-dev` con Docker Compose. Se crea un `.env` privado con una contraseña PostgreSQL aleatoria y se inicia la base local. Luego ejecuta `make setup` y `make run`. Si usas Podman Compose, añade `COMPOSE="podman compose"` al comando de base.
+- `make configure` también puede crear el archivo sin iniciar la base. Nunca sobrescribe un `.env` existente. `.env.example` solo documenta las variables; no contiene credenciales.
+- Si vienes de una versión anterior, guarda tu `.env` fuera del repositorio antes de actualizar y restáuralo después. Para trasladar la misma instalación, transfiere en privado la configuración y respalda/restaura la base por separado. Generar otro `.env` no cambia la contraseña de un volumen PostgreSQL existente. Si la contraseña anterior se publicó, cámbiala en la base junto con la configuración.
+- El token `HUSKY_APP_TOKEN` generado localmente se guarda también en la base; conserva ambos juntos al migrar. Para el primer inicio de sesión usa el ID y la contraseña temporal del administrador definidos en tu `.env`. La aplicación pide cambiar esa contraseña al entrar por primera vez.
 
 ---
 
