@@ -15,11 +15,11 @@ Aplicación de escritorio (PyQt6) para gestionar cotizaciones, ventas y operacio
 
 ### 1.1 Configuración de base de datos
 
-- Variables de entorno principales:
-  - `HUSKY_DATABASE_URL`: cadena de conexión PostgreSQL (`postgresql+psycopg2://usuario:password@host:puerto/bd`). Por defecto apunta a `postgresql+psycopg2://husky:husky@localhost:5432/husky`.
-  - `HUSKY_SQL_ECHO=1` habilita el log de SQLAlchemy en consola (útil para depuración).
-  - `HUSKY_IMPORT_JSON=1` (opcional) importa los datos existentes en `config/*.json` la primera vez que se arranca con PostgreSQL.
-- El módulo `core.bootstrap.ensure_schema()` crea las tablas necesarias y carga valores por defecto (productos, configuración de envíos, empresa).
+- Para una instalación nueva, ejecuta `make db-up` con Docker Compose. Se crea un `.env` privado con una contraseña PostgreSQL aleatoria y se inicia la base local. Luego ejecuta `make setup` y `make run`. Si usas Podman Compose, añade `COMPOSE="podman compose"` al comando de base.
+- `make configure` también puede crear el archivo sin iniciar la base. Nunca sobrescribe un `.env` existente. `.env.example` solo documenta las variables; no contiene credenciales.
+- Si vienes de una versión anterior, guarda tu `.env` fuera del repositorio antes de actualizar y restáuralo después. Para trasladar la misma instalación, transfiere en privado la configuración y respalda/restaura la base por separado. Generar otro `.env` no cambia la contraseña de un volumen PostgreSQL existente. Si la contraseña anterior se publicó, cámbiala en la base junto con la configuración.
+- Para usar una base aparte, indica `HUSKY_DATABASE_URL` con la cadena PostgreSQL autorizada. Se conserva el soporte para `DATABASE_URL`.
+- `HUSKY_SQL_ECHO=1` habilita el registro SQL. `HUSKY_IMPORT_JSON=1` permite importar los datos existentes en `config/*.json` al inicializar.
 
 ---
 

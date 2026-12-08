@@ -3,17 +3,30 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from pathlib import Path
 
-from sqlalchemy import create_engine
+from dotenv import load_dotenv
+from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 
-DEFAULT_DSN = "postgresql+psycopg2://husky:husky@localhost:5432/husky"
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-DATABASE_URL = (
-    os.environ.get("HUSKY_DATABASE_URL")
-    or os.environ.get("DATABASE_URL")
-    or DEFAULT_DSN
-)
+
+def _database_url() -> str | URL:
+    explicit = os.getenv("HUSKY_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if explicit:
+        return explicit
+    return URL.create(
+        "postgresql+psycopg2",
+        username=os.getenv("POSTGRES_USER", "husky"),
+        password=os.getenv("POSTGRES_PASSWORD"),
+        host=os.getenv("POSTGRES_HOST", "localhost"),
+        port=int(os.getenv("POSTGRES_PORT", "5432")),
+        database=os.getenv("POSTGRES_DB", "huskydb"),
+    )
+
+
+DATABASE_URL = _database_url()
 
 engine = create_engine(
     DATABASE_URL,

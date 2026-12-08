@@ -1,4 +1,16 @@
-.PHONY: setup run clean package
+PYTHON ?= python3
+COMPOSE ?= docker compose
+
+.PHONY: configure setup run clean package db-up db-down
+
+configure:
+	$(PYTHON) setup_env.py
+
+db-up: configure
+	$(COMPOSE) up -d
+
+db-down:
+	$(COMPOSE) down
 
 setup:
 	python3 -m venv venv
